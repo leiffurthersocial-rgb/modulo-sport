@@ -17,6 +17,16 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityProfile> = {
   high: { dpr: [1, 2], antialias: true, textures: true, environmentMap: true, shadowMapSize: 2048, detail: 2 },
 };
 
+/** Battery saver: frame-rate caps (in a live match / in menus or paused). */
+export const BATTERY_SAVER_FPS = { game: 30, idle: 15 };
+
+/** Quality profile with battery saver applied on top of the chosen preset. */
+export function effectiveProfile(q: QualityLevel, batterySaver: boolean): QualityProfile {
+  const p = QUALITY_PRESETS[q];
+  if (!batterySaver) return p;
+  return { ...p, dpr: [0.7, 1], antialias: false, environmentMap: false, detail: Math.min(p.detail, 1) as 0 | 1 };
+}
+
 export function shadowMapSize(q: QualityLevel, s: ShadowQuality): number {
   if (s === "off") return 0;
   const base = QUALITY_PRESETS[q].shadowMapSize;

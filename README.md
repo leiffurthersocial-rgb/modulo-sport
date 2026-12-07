@@ -47,6 +47,8 @@ Or from the terminal: `npx vercel` (preview) and `npx vercel --prod`.
 
 Key bindings and sensitivities can be changed in Settings.
 
+**Battery saver** (Settings → Graphics): caps the game at 30 fps (15 fps in menus / paused), renders at a lower resolution, and turns off shadows, reflections and anti-aliasing — for long sessions on iPad or a laptop on battery.
+
 **Volleyball:** hold Shoot to serve (longer = harder). In a rally, hold Shoot (hit) or Pass while the ball comes in and release to play it: more charge = harder spike / drive or a higher pass; a quick tap on a spike is a tip. Keep holding and you play it automatically at the best moment. A spinning marker shows where your shot will land (red = into the net). Pass goes to the teammate you look at, or to the floor spot you aim at; in 1v1 you set yourself and may play all three touches. Tap Pass away from the ball to call for a set. Jumping at the net blocks automatically. The ring on the floor shows where the ball lands — lime means it's yours.
 
 **Debug mode:** turn it on in Settings → Graphics, then open it from the pause menu (Pause → Debug) or press `` ` `` in game. Time scale, freeze AI, infinite stamina, auto-charge abilities, collider view, greybox (no textures), plus per-sport commands (give ball, set to me, spike at me, pick any ability, teleports, score). Add `?debug` to the URL to expose `window.__sim` for tinkering.

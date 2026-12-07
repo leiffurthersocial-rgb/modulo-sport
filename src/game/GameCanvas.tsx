@@ -10,7 +10,7 @@ import { useApp } from "@/stores/appStore";
 import { useSettings } from "@/stores/settingsStore";
 import { defaultGym } from "@/data/environment/gym.default";
 import { GymScene } from "./environment/GymScene";
-import { QUALITY_PRESETS, shadowMapSize } from "./core/quality";
+import { BATTERY_SAVER_FPS, effectiveProfile, shadowMapSize } from "./core/quality";
 import { InputManager } from "./core/InputManager";
 import { AudioManager } from "./core/audio/AudioManager";
 import { CameraEffects } from "./core/CameraEffects";
@@ -34,16 +34,18 @@ export function GameCanvas() {
   const quality = useSettings((s) => s.quality);
   const shadowSetting = useSettings((s) => s.shadows);
   const showFps = useSettings((s) => s.showFps);
-  const profile = QUALITY_PRESETS[quality];
-  const shadows = shadowMapSize(quality, shadowSetting);
+  const batterySaver = useSettings((s) => s.batterySaver);
+  const profile = effectiveProfile(quality, batterySaver);
+  const shadows = batterySaver ? 0 : shadowMapSize(quality, shadowSetting);
 
   return (
     <Canvas
       key={`${profile.antialias}`}
+      frameloop={batterySaver ? "demand" : "always"}
       className="!fixed inset-0"
       shadows={shadows > 0 ? { type: THREE.PCFShadowMap } : false}
       dpr={profile.dpr}
-      gl={{ antialias: profile.antialias, powerPreference: "high-performance", stencil: false }}
+      gl={{ antialias: profile.antialias, powerPreference: batterySaver ? "low-power" : "high-performance", stencil: false }}
       camera={{ fov: 90, near: 0.05, far: 120, position: [0, 3, 10] }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -52,6 +54,7 @@ export function GameCanvas() {
       }}
     >
       <AdaptiveDpr pixelated={false} />
+      {batterySaver && <FrameLimiter />}
       <Suspense fallback={null}>
         <Physics timeStep="vary" paused gravity={[0, -9.81, 0]} debug={physicsDebug}>
           <PhysicsStepper />
@@ -63,6 +66,30 @@ export function GameCanvas() {
       {showFps && <Stats className="!left-auto !right-0" />}
     </Canvas>
   );
+}
+
+/**
+ * Battery saver: the canvas runs on demand and this ticker requests frames
+ * at a capped rate — 30 fps in a live match, 15 fps in menus or while paused.
+ */
+function FrameLimiter() {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    let raf = 0;
+    let last = 0;
+    const loop = (t: number) => {
+      raf = requestAnimationFrame(loop);
+      const app = useApp.getState();
+      const fps = app.screen === "game" && !app.paused ? BATTERY_SAVER_FPS.game : BATTERY_SAVER_FPS.idle;
+      if (t - last >= 1000 / fps - 2) {
+        last = t;
+        invalidate();
+      }
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [invalidate]);
+  return null;
 }
 
 function ScreenContent() {

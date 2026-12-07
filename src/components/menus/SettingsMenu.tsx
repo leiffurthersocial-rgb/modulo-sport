@@ -101,6 +101,12 @@ export function SettingsMenu({ overlay }: { overlay?: boolean }) {
           )}
           {tab === "graphics" && (
             <>
+              <Toggle
+                label="Battery saver"
+                note="30 fps (15 in menus), lower resolution, no shadows, reflections or anti-aliasing"
+                value={s.batterySaver}
+                onChange={(v) => s.set("batterySaver", v)}
+              />
               <Segmented
                 label="Graphics quality"
                 value={s.quality}
@@ -123,7 +129,7 @@ export function SettingsMenu({ overlay }: { overlay?: boolean }) {
               />
               <Toggle label="Show FPS counter" value={s.showFps} onChange={(v) => s.set("showFps", v)} />
               <Toggle label="Debug mode (test panel, ` key in game)" value={s.debugMode} onChange={(v) => s.set("debugMode", v)} />
-              <p className="mt-2 text-xs text-mist">Low disables textures, environment reflections and anti-aliasing — use it on older iPads.</p>
+              <p className="mt-2 text-xs text-mist">Low disables textures, environment reflections and anti-aliasing — use it on older iPads. Battery saver overrides shadows and resolution while it is on.</p>
             </>
           )}
           {tab === "audio" && (

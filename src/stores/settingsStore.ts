@@ -53,6 +53,8 @@ export interface Settings {
   reducedMotion: boolean;
   slowMotionGoals: boolean;
   showFps: boolean;
+  /** 30 fps cap, lower resolution, no shadows / reflections / anti-aliasing. */
+  batterySaver: boolean;
   /** Shows the in-game test panel (` key). */
   debugMode: boolean;
   bindings: KeyBindings;
@@ -77,6 +79,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reducedMotion: false,
   slowMotionGoals: true,
   showFps: false,
+  batterySaver: false,
   debugMode: false,
   bindings: DEFAULT_BINDINGS,
   qualityDetected: false,
