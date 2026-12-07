@@ -65,7 +65,7 @@ export const basketballSport: SportDefinition<BasketballRules> = {
       tagline: "Coming soon",
       description: "Half-court three-on-three.",
       status: "coming-soon",
-      options: { teamSize: true, duration: true, difficulty: true, rulesPreset: false },
+      options: { teamSize: true, duration: true, difficulty: true },
     },
   ],
   defaultRules: { quarterLength: 300, shotClock: 24, threePointLine: true },

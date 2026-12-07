@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { DEFAULT_CHARACTER_ID } from "@/data/characters/roster";
-import type { Difficulty, RulesPreset } from "@/game/sports/handball/handballRules";
+import type { Difficulty } from "@/game/sports/handball/handballRules";
 import type { SportId } from "@/game/sports/types";
 
 /**
@@ -25,7 +25,6 @@ export interface MatchSetup {
   teamSize: number;
   duration: number; // seconds
   difficulty: Difficulty;
-  rulesPreset: RulesPreset;
   /** Volleyball: points needed to win the set. */
   pointsToWin: number;
 }
@@ -64,7 +63,6 @@ export const useApp = create<AppState>()(
         teamSize: 3,
         duration: 180,
         difficulty: "normal",
-        rulesPreset: "casual",
         pointsToWin: 15,
       },
       paused: false,

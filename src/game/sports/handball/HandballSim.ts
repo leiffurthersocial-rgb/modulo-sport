@@ -103,7 +103,7 @@ export class HandballSim {
     this.mode = createModeController(this);
     this.mode.setupTeams();
     this.abilities.init();
-    getMatch().patch({ teamNames: TEAM_NAMES, teamColors: TEAM_COLORS, carryRule: cfg.rules.carryRule, maxSteps: cfg.rules.maxSteps });
+    getMatch().patch({ teamNames: TEAM_NAMES, teamColors: TEAM_COLORS, carryRule: cfg.rules.carryRule });
   }
 
   // ------------------------------------------------------------------ setup helpers
@@ -184,6 +184,33 @@ export class HandballSim {
 
   ownGoal(team: TeamId) {
     return this.goals[team];
+  }
+
+  private areaBallTime = 0;
+
+  /**
+   * A loose ball that settles in a goal area (where field players may not go)
+   * belongs to that keeper; without a keeper it is rolled back out onto the court.
+   */
+  private collectAreaBall(dt: number) {
+    const b = this.ball;
+    const goal = b.pos.y < 1.3 && Math.hypot(b.vel.x, b.vel.z) < 4.5 ? this.goals.find((g) => this.goalAreaDistance(b.pos, g) < 0) : undefined;
+    if (!goal) {
+      this.areaBallTime = 0;
+      return;
+    }
+    this.areaBallTime += dt;
+    if (this.areaBallTime < 0.6) return;
+    this.areaBallTime = 0;
+    const keeper = this.keeperOf(goal.team);
+    if (keeper && !keeper.isHuman) {
+      this.giveBall(keeper);
+      return;
+    }
+    // Keeper-less (or human keeper far away): roll it out past the area edge.
+    if (keeper?.isHuman && keeper.pos.distanceTo(b.pos) < 4) return;
+    const p = new THREE.Vector3(goal.x - goal.dir * (this.geo.goalAreaRadius + 1), 0.3, clamp(b.pos.z, -3, 3));
+    this.dropBall(p);
   }
 
   keeperOf(team: TeamId) {
@@ -467,23 +494,8 @@ export class HandballSim {
 
     if (holding) {
       // Dribble
-      const rule = this.cfg.rules.carryRule;
       const speed = Math.hypot(h.vel.x, h.vel.z);
-      if (rule === "school") {
-        const want = InputManager.isDown("dribble");
-        if (want && !h.dribbling && h.hasDribbled && live) {
-          this.violation(h, "Double dribble");
-          return;
-        }
-        if (want && !h.dribbling) {
-          h.dribbling = true;
-          h.hasDribbled = true;
-        } else if (!want && h.dribbling) {
-          h.dribbling = false;
-          h.carryDistance = 0;
-          h.holdTime = 0;
-        }
-      } else {
+      {
         h.dribbling = speed > 1.2 && !this.humanCharging;
       }
 
@@ -649,15 +661,6 @@ export class HandballSim {
       this.violation(h, "Goal area");
       return;
     }
-    if (r.carryRule !== "school" || !h.isHuman || this.abilities.carryExempt(h)) return;
-    if (h.dribbling) {
-      h.carryDistance = 0;
-      h.holdTime = 0;
-      return;
-    }
-    const steps = Math.floor(h.carryDistance / r.stepLength);
-    if (steps > r.maxSteps) this.violation(h, "Steps");
-    else if (h.holdTime > r.maxHoldSeconds) this.violation(h, "3 seconds");
     void dt;
   }
 
@@ -771,6 +774,8 @@ export class HandballSim {
     this.checkCatches();
     if (this.ball.holder) return;
     this.mode.checkOutOfBounds();
+    if (this.ball.holder || this.phase !== "live") return;
+    this.collectAreaBall(dt);
 
     // Flight bookkeeping: a ball that slowed down is just loose.
     const speed = b.vel.length();
@@ -977,9 +982,6 @@ export class HandballSim {
       clock: this.clock,
       possession: holder ? holder.team : -1,
       stamina: playerRuntime.stamina,
-      stepsUsed: holding && !h.dribbling ? Math.min(this.cfg.rules.maxSteps + 1, Math.floor(h.carryDistance / this.cfg.rules.stepLength)) : 0,
-      holdTime: holding ? h.holdTime : 0,
-      dribbling: holding && h.dribbling,
       streak: this.passStreak,
       stats: { ...h.stats },
     });

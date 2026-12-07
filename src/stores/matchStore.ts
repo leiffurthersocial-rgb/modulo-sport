@@ -75,11 +75,7 @@ interface MatchState {
   hasBall: boolean;
   charge: number;
   stamina: number;
-  stepsUsed: number;
-  maxSteps: number;
-  holdTime: number;
-  dribbling: boolean;
-  carryRule: "casual" | "school" | "off";
+  carryRule: "casual" | "off";
   nearBall: boolean;
   canSteal: boolean;
   streak: number;
@@ -122,10 +118,6 @@ const initial = () => ({
   hasBall: false,
   charge: 0,
   stamina: 1,
-  stepsUsed: 0,
-  maxSteps: 3,
-  holdTime: 0,
-  dribbling: false,
   carryRule: "casual" as const,
   nearBall: false,
   canSteal: false,

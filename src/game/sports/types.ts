@@ -65,7 +65,6 @@ export interface GameModeDefinition {
     teamSize: boolean;
     duration: boolean;
     difficulty: boolean;
-    rulesPreset: boolean;
     /** Volleyball-style "points to win" selector. */
     points?: boolean;
   };

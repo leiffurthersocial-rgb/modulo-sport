@@ -12,7 +12,7 @@ import { PlayerController } from "@/game/player/PlayerController";
 import { CharacterRegistry, attributeFactors } from "@/game/characters/CharacterRegistry";
 import { handballSport } from ".";
 import { HandballSim } from "./HandballSim";
-import { rulesForPreset } from "./handballRules";
+import { defaultHandballRules } from "./handballRules";
 import type { HandballModeId, TrainingState } from "./handballModes";
 import { playerRuntime } from "@/game/player/playerRuntime";
 import { fpHands, handsReset } from "@/game/player/fpHands";
@@ -36,7 +36,7 @@ const TEAM_COLORS = ["#c6ff3d", "#ff7a2f"];
 export function HandballGame() {
   const sim = useMemo(() => {
     const { setup, selectedCharacterId } = getApp();
-    const rules = rulesForPreset(setup.rulesPreset);
+    const rules = { ...defaultHandballRules };
     rules.teamSize = setup.teamSize;
     rules.matchDuration = setup.duration;
     return new HandballSim({
@@ -107,7 +107,6 @@ export function HandballGame() {
         ["ball v", `${sim.ball.vel.length().toFixed(1)} m/s`],
         ["player", `${h.pos.x.toFixed(1)}, ${h.pos.z.toFixed(1)} ${playerRuntime.grounded ? "ground" : "air"}`],
         ["ability", ab ? `${ab.def.id} ${Math.round(ab.charge * 100)}% ${ab.active ? `active ${ab.left.toFixed(1)}s` : ""}${ab.armed ? " armed" : ""}` : "—"],
-        ["steps", `${(h.carryDistance / sim.cfg.rules.stepLength).toFixed(1)}`],
         ["athletes", `${sim.athletes.length}`],
       ];
     };

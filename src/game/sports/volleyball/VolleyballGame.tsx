@@ -147,7 +147,7 @@ export function VolleyballGame() {
 
   return (
     <group>
-      <PlayerController spawn={spawn} spawnYaw={-Math.PI / 2} bodyHeight={human.appearance.height} factors={factors} jumpEnabled />
+      <PlayerController spawn={spawn} spawnYaw={-Math.PI / 2} bodyHeight={human.appearance.height} factors={factors} jumpEnabled jumpScale={1.2} gravity={19} />
       <Net sim={sim} />
       <VbBall sim={sim} />
       <LandingMarker sim={sim} />

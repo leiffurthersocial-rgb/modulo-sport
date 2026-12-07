@@ -23,6 +23,10 @@ export interface PlayerControllerProps {
   /** Attribute multipliers from the selected character. */
   factors: { speed: number; jumping: number; stamina: number; agility: number };
   jumpEnabled?: boolean;
+  /** Jump take-off speed multiplier (volleyball jumps higher). */
+  jumpScale?: number;
+  /** Base gravity in m/s² (lower = more hang time). */
+  gravity?: number;
 }
 
 const RADIUS = 0.32;
@@ -32,7 +36,7 @@ const RADIUS = 0.32;
  * smooth acceleration, sprint with stamina, jumping, step/slope handling and
  * robust collision against walls, equipment, goals and other players.
  */
-export function PlayerController({ spawn, spawnYaw, bodyHeight, factors, jumpEnabled = true }: PlayerControllerProps) {
+export function PlayerController({ spawn, spawnYaw, bodyHeight, factors, jumpEnabled = true, jumpScale = 1, gravity = 22 }: PlayerControllerProps) {
   const body = useRef<RapierRigidBody>(null);
   const collider = useRef<Collider | null>(null);
   const controller = useRef<KinematicCharacterController | null>(null);
@@ -118,8 +122,8 @@ export function PlayerController({ spawn, spawnYaw, bodyHeight, factors, jumpEna
         acceleration: 32 * factors.agility,
         deceleration: 26 * factors.agility,
         airControl: 0.35,
-        gravity: 22 * playerRuntime.gravityScale,
-        jumpSpeed: jumpEnabled ? 5.6 * Math.sqrt(factors.jumping) : 0,
+        gravity: gravity * playerRuntime.gravityScale,
+        jumpSpeed: jumpEnabled ? 5.6 * jumpScale * Math.sqrt(factors.jumping) : 0,
         staminaDrain: 0.2 / factors.stamina,
         staminaRegen: 0.14 * factors.stamina,
       };

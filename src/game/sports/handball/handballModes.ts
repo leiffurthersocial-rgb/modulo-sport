@@ -124,8 +124,7 @@ function outOfBounds(sim: HandballSim) {
   const hx = sim.geo.length / 2;
   const hz = sim.geo.width / 2;
   const overEnd = Math.abs(b.pos.x) > hx + r;
-  const overSide = Math.abs(b.pos.z) > hz + r;
-  if (!overEnd && !overSide) return;
+  if (!overEnd) return; // side walls are in play
   // Inside the goal (handled by goal detection) — ignore.
   if (overEnd && Math.abs(b.pos.z) < sim.geo.goalWidth / 2 && b.pos.y < sim.cfg.rules.goal.height) return;
   const last = b.lastTouch;
@@ -135,7 +134,7 @@ function outOfBounds(sim: HandballSim) {
   at.x = Math.max(-hx + 0.5, Math.min(hx - 0.5, at.x));
   at.z = Math.max(-hz + 0.5, Math.min(hz - 0.5, at.z));
   AudioManager.whistle("short");
-  if (overEnd) {
+  {
     const endGoal = b.pos.x < 0 ? sim.goals[0] : sim.goals[1];
     const defending = endGoal.team;
     if (last && last.team === defending && last.role === "field") {
@@ -145,9 +144,6 @@ function outOfBounds(sim: HandballSim) {
       getMatch().toast({ kind: "info", title: "Goal throw", subtitle: sim.teamName(defending) });
       sim.startStoppage(defending, "keeper", at);
     }
-  } else {
-    getMatch().toast({ kind: "info", title: "Out", subtitle: `Throw-in ${sim.teamName(other)}` });
-    sim.startStoppage(other, "throw-in", at);
   }
 }
 
@@ -267,7 +263,7 @@ class QuickMatchMode implements ModeController {
   onFlightEnded() {}
 
   checkOutOfBounds() {
-    if (this.sim.cfg.rules.outOfBounds === "lines") outOfBounds(this.sim);
+    if (this.sim.cfg.rules.outOfBounds === "goal-line") outOfBounds(this.sim);
   }
 }
 

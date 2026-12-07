@@ -77,24 +77,11 @@ export function PlaySetup() {
               onChange={(v) => update({ difficulty: v })}
             />
           )}
-          {mode.options.rulesPreset && (
-            <Segmented
-              label="Rules"
-              value={setup.rulesPreset}
-              options={[
-                { value: "casual", label: "Casual" },
-                { value: "school", label: "School" },
-              ]}
-              onChange={(v) => update({ rulesPreset: v })}
-            />
-          )}
           <p className="mt-3 text-xs leading-relaxed text-mist">
             {mode.setupNote
               ? mode.setupNote
-              : mode.options.rulesPreset
-              ? setup.rulesPreset === "casual"
-                ? "Casual: the ball is dribbled automatically while you run. Goal-area and out-of-bounds rules apply."
-                : "School: max 3 steps / 3 seconds without dribbling (hold R / Dribble), no double dribble, goal-area and out-of-bounds rules."
+              : mode.id === "quick-match"
+              ? "The ball is dribbled automatically while you run. The side walls are in play; only a ball over the goal line is out. Stay out of the goal area with the ball."
               : mode.id === "free-play"
                 ? "One AI teammate to pass with and an opposing keeper. Press E (Grab) to call the ball back anytime."
                 : mode.id === "training"

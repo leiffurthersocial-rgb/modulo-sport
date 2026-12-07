@@ -63,7 +63,7 @@ export const volleyballSport: SportDefinition<VolleyballRules> = {
       tagline: "Rally to victory.",
       description: "One set against the AI. Serve, receive, set and spike. Your AI teammates set you up when you call for it.",
       status: "playable",
-      options: { teamSize: true, duration: false, difficulty: true, rulesPreset: false, points: true },
+      options: { teamSize: true, duration: false, difficulty: true, points: true },
       setupNote:
         "Rally scoring, win by 2, max 3 touches per side. Hold Shoot or Pass while the ball comes and release to play it — holding longer means a harder hit or a higher pass; keep holding and you hit it at the best moment automatically. The floor marker shows where it will land. In 1v1 you may play all three touches yourself (Pass = set yourself).",
     },
@@ -73,7 +73,7 @@ export const volleyballSport: SportDefinition<VolleyballRules> = {
       tagline: "Your setter. Your show.",
       description: "60 seconds. Your AI setter feeds you perfect sets — jump, spike into the court and chain kills for bonus points.",
       status: "playable",
-      options: { teamSize: false, duration: false, difficulty: false, rulesPreset: false },
+      options: { teamSize: false, duration: false, difficulty: false },
       setupNote: "Stand near the net, tap Pass (Q) to call for a set, hold Shoot while the set comes, jump (Space) and release at the top. Full charge = hard spike, a tap = tip over the block.",
     },
   ],

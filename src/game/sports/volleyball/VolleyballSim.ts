@@ -92,6 +92,8 @@ interface VBall {
   wobble: number;
   wobblePhase: number;
   special: "thunder" | "float" | "hot" | "sky" | null;
+  /** Attack aimed off the blocker's hands so it flies out ("tooling" the block). */
+  tool: boolean;
   lastHitter: VAthlete | null;
   lastTeam: VTeam | null;
   touchTeam: VTeam | null;
@@ -126,12 +128,14 @@ interface VSkill {
   spikeError: number;
   shank: number;
   block: number;
+  /** Chance an attacker answers a raised block (tip, roll shot or tooling it). */
+  beatBlock: number;
 }
 
 const SKILL: Record<Difficulty, VSkill> = {
-  easy: { move: 4.2, reaction: 0.42, passError: 1.3, serveError: 0.12, spikeSpeed: [11, 14], spikeError: 0.22, shank: 0.18, block: 0.15 },
-  normal: { move: 5.0, reaction: 0.3, passError: 0.85, serveError: 0.07, spikeSpeed: [13, 17], spikeError: 0.14, shank: 0.1, block: 0.3 },
-  hard: { move: 5.8, reaction: 0.2, passError: 0.5, serveError: 0.04, spikeSpeed: [15, 20], spikeError: 0.08, shank: 0.05, block: 0.45 },
+  easy: { move: 4.2, reaction: 0.42, passError: 1.3, serveError: 0.12, spikeSpeed: [11, 14], spikeError: 0.22, shank: 0.18, block: 0.15, beatBlock: 0.3 },
+  normal: { move: 5.0, reaction: 0.3, passError: 0.85, serveError: 0.07, spikeSpeed: [13, 17], spikeError: 0.14, shank: 0.1, block: 0.3, beatBlock: 0.5 },
+  hard: { move: 5.8, reaction: 0.2, passError: 0.5, serveError: 0.04, spikeSpeed: [15, 20], spikeError: 0.08, shank: 0.05, block: 0.45, beatBlock: 0.7 },
 };
 
 export interface VSimConfig {
@@ -218,6 +222,7 @@ export class VolleyballSim {
       wobble: 0,
       wobblePhase: 0,
       special: null,
+      tool: false,
       lastHitter: null,
       lastTeam: null,
       touchTeam: null,
@@ -703,7 +708,7 @@ export class VolleyballSim {
       });
     } else {
       const winner = this.other(b.lastTeam ?? sideTeam);
-      this.pointTo(winner, "Out", { a: b.lastHitter, stat: "errors" });
+      this.pointTo(winner, b.lastKind === "block" ? "Off the block" : "Out", { a: b.lastHitter, stat: "errors" });
     }
   }
 
@@ -712,7 +717,7 @@ export class VolleyballSim {
    * Applies a contact. Handles the touch count, double touches and stats.
    * Returns false if the touch was a fault (point already awarded).
    */
-  private touch(a: VAthlete, kind: NonNullable<VBall["lastKind"]>, vel: THREE.Vector3, opts: { intended?: VAthlete | null; special?: VBall["special"]; wobble?: number } = {}) {
+  private touch(a: VAthlete, kind: NonNullable<VBall["lastKind"]>, vel: THREE.Vector3, opts: { intended?: VAthlete | null; special?: VBall["special"]; wobble?: number; tool?: boolean } = {}) {
     const b = this.ball;
     if (b.held && b.held !== a) return false;
     const block = kind === "block";
@@ -754,6 +759,7 @@ export class VolleyballSim {
     b.lastWasBlock = block;
     b.intended = opts.intended ?? null;
     b.special = opts.special ?? null;
+    b.tool = opts.tool ?? false;
     b.wobble = opts.wobble ?? 0;
     b.wobblePhase = rand(0, 6);
     b.hitId++;
@@ -855,7 +861,7 @@ export class VolleyballSim {
 
   // ---------------------------------------------------------------- human
   private humanReach() {
-    let r = 1.0;
+    let r = 1.15;
     if (this.abilityActive(this.human, "magnet")) r = 2.0;
     if (this.time < this.diveReachUntil) r = Math.max(r, 1.7);
     return r;
@@ -872,7 +878,7 @@ export class VolleyballSim {
     const cx = h.pos.x + (fx / fl) * 0.3;
     const cz = h.pos.z + (fz / fl) * 0.3;
     const lo = h.pos.y + 0.35;
-    const hi = h.pos.y + playerRuntime.eyeHeight + 0.6;
+    const hi = h.pos.y + playerRuntime.eyeHeight + 0.75;
     const cy = clamp(b.pos.y, lo, hi);
     return Math.hypot(b.pos.x - cx, b.pos.y - cy, b.pos.z - cz);
   }
@@ -1264,12 +1270,22 @@ export class VolleyballSim {
     // The Wall: a huge block even from a standing jump-less position.
     if (wall) handsY = Math.max(handsY, this.netTop + 0.75);
     if (b.pos.y < this.netTop - 0.1) return;
-    const reach = wall ? 1.9 : a.isHuman ? 0.75 : 0.6;
+    const reach = wall ? 1.9 : a.isHuman ? 0.9 : 0.6;
     const dz = Math.abs(b.pos.z - a.pos.z);
     const dy = b.pos.y - handsY;
     if (dz > reach || dy > (wall ? 0.9 : 0.35) || dy < -0.9) return;
     if (!a.isHuman && Math.random() > this.skill.block) {
       a.hitCooldown = 1; // missed the timing
+      return;
+    }
+    if (b.tool && !wall) {
+      // Tooled: the ball glances off the hands and flies out behind / wide of the blocker.
+      const s2 = this.side(a.team);
+      const wide = Math.sign(b.pos.z - a.pos.z) || (Math.random() < 0.5 ? -1 : 1);
+      const v = new THREE.Vector3(s2 * rand(4, 7), rand(3.5, 5.5), wide * rand(4.5, 7));
+      this.touch(a, "block", v);
+      AudioManager.play("impact", 0.6, b.pos);
+      if (a.isHuman) getMatch().toast({ kind: "warning", title: "Tooled!", subtitle: "They hit it off your hands" });
       return;
     }
     const other = this.side(this.other(a.team));
@@ -1740,6 +1756,11 @@ export class VolleyballSim {
     }
     const canSpike = a.airY > 0.2 && b.pos.y > this.netTop && Math.abs(b.pos.x) < 4;
     const hot = a.hotHand > 0;
+    const blocker = canSpike && !hot ? this.raisedBlocker(opp, b.pos) : null;
+    if (blocker && Math.random() < this.skill.beatBlock) {
+      this.answerBlock(a, blocker);
+      return;
+    }
     if (canSpike) {
       const err = hot ? 0 : this.skill.spikeError;
       if (Math.random() < err) {
@@ -1755,6 +1776,43 @@ export class VolleyballSim {
       this.touch(a, "spike", vel, { special: hot ? "hot" : null });
     } else {
       this.touch(a, "over", this.arcVelocity(b.pos, best, Math.max(this.netTop + 1.8, b.pos.y + 1)));
+    }
+  }
+
+  /** An opponent up at the net in front of the ball (jumping, or The Wall), if any. */
+  private raisedBlocker(team: VTeam, at: THREE.Vector3) {
+    for (const o of this.team(team)) {
+      if (Math.abs(o.pos.x) > 1.5 || Math.abs(o.pos.z - at.z) > 1.4) continue;
+      const up = o.isHuman ? !playerRuntime.grounded || this.abilityActive(o, "wall") : o.airY > 0.15 || this.abilityActive(o, "wall");
+      if (up) return o;
+    }
+    return null;
+  }
+
+  /** The attacker reads the block: tip it short, roll it deep, or tool it off the hands. */
+  private answerBlock(a: VAthlete, blocker: VAthlete) {
+    const b = this.ball;
+    const os = this.side(this.other(a.team));
+    // Go away from the blocker's side of the court.
+    const away = blocker.pos.z > b.pos.z ? -1 : blocker.pos.z < b.pos.z ? 1 : Math.random() < 0.5 ? -1 : 1;
+    const r = Math.random();
+    const wall = this.abilityActive(blocker, "wall");
+    if (r < 0.4 || wall) {
+      // Tip: soft, just over the hands into the hole behind the block.
+      const t = new THREE.Vector3(os * rand(1.4, 2.8), BALL_R, clamp(blocker.pos.z + away * rand(1.2, 2.4), -4, 4));
+      this.touch(a, "over", this.arcVelocity(b.pos, t, Math.max(this.netTop + 1.25, b.pos.y + 0.5)));
+      if (blocker.isHuman) getMatch().toast({ kind: "info", title: "Tip!", subtitle: "Cover behind your block" });
+    } else if (r < 0.65) {
+      // Roll shot: high and deep over the block to the far corner.
+      const t = new THREE.Vector3(os * rand(6.5, 8.3), BALL_R, clamp(away * rand(2.5, 4), -4, 4));
+      this.touch(a, "over", this.arcVelocity(b.pos, t, Math.max(this.netTop + 2.2, b.pos.y + 1)));
+    } else {
+      // Tool: hard at the outside hand so it deflects out.
+      const t = new THREE.Vector3(os * rand(5, 7), BALL_R, clamp(blocker.pos.z - away * 0.35, -4.2, 4.2));
+      const sp = rand(this.skill.spikeSpeed[0], this.skill.spikeSpeed[1]) * a.factors.shooting;
+      const vel = this.spikeVelocity(b.pos, t, sp);
+      if (vel.y > 1.5) vel.y = 1.5;
+      this.touch(a, "spike", vel, { tool: true });
     }
   }
 

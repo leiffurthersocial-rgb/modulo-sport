@@ -5,7 +5,7 @@ import { useApp } from "@/stores/appStore";
 import { useSettings, type BindableAction } from "@/stores/settingsStore";
 import { Button, ScreenShell, SectionTitle, Segmented, Slider, Toggle, click, cx } from "../ui/primitives";
 
-const ACTION_LABELS: Record<BindableAction, string> = {
+const ACTION_LABELS: Partial<Record<BindableAction, string>> = {
   forward: "Move forward",
   back: "Move back",
   left: "Move left",
@@ -16,7 +16,6 @@ const ACTION_LABELS: Record<BindableAction, string> = {
   shoot: "Shoot (hold to charge)",
   ability: "Character ability",
   pass: "Pass",
-  dribble: "Dribble",
   pause: "Pause",
 };
 

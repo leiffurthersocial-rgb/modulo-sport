@@ -3,9 +3,8 @@
  * about the rules is hardcoded into rendering components.
  */
 
-export type CarryRule = "casual" | "school" | "off";
+export type CarryRule = "casual" | "off";
 export type Difficulty = "easy" | "normal" | "hard";
-export type RulesPreset = "casual" | "school";
 
 export interface HandballGoalSpec {
   width: number;
@@ -22,18 +21,17 @@ export interface HandballRules {
   goalkeepers: boolean;
   /**
    * casual: the ball is dribbled automatically while moving.
-   * school: max steps / max hold time without dribbling (press dribble).
    * off:    no carry restrictions (free play / training).
    */
   carryRule: CarryRule;
-  maxSteps: number;
-  maxHoldSeconds: number;
-  /** Distance that counts as one step while holding the ball. */
-  stepLength: number;
   /** Field players may not stand in the goal area with the ball / when shooting from the ground. */
   goalAreaRule: boolean;
-  /** "lines": ball leaving the court = possession change. "walls": walls are in play. */
-  outOfBounds: "lines" | "walls";
+  /**
+   * "goal-line": only the end lines are out (goal throw, or a throw-in from the
+   * corner when a defender put it out); the side walls are in play.
+   * "walls": nothing is out.
+   */
+  outOfBounds: "goal-line" | "walls";
   /** Seconds of countdown before throw-off. */
   throwOffDelay: number;
   goal: HandballGoalSpec;
@@ -46,21 +44,11 @@ export const defaultHandballRules: HandballRules = {
   teamSize: 3,
   goalkeepers: true,
   carryRule: "casual",
-  maxSteps: 3,
-  maxHoldSeconds: 3,
-  stepLength: 0.95,
   goalAreaRule: true,
-  outOfBounds: "lines",
+  outOfBounds: "goal-line",
   throwOffDelay: 2.2,
   goal: SCHOOL_GOAL,
 };
-
-export function rulesForPreset(preset: RulesPreset, base: HandballRules = defaultHandballRules): HandballRules {
-  if (preset === "school") {
-    return { ...base, carryRule: "school", goalAreaRule: true, outOfBounds: "lines" };
-  }
-  return { ...base, carryRule: "casual", goalAreaRule: true, outOfBounds: "lines" };
-}
 
 /** AI tuning per difficulty. Kept separate from the AI logic. */
 export interface AISkill {

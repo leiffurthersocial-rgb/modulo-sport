@@ -33,7 +33,7 @@ export const footballSport: SportDefinition<FootballRules> = {
       tagline: "Coming soon",
       description: "Small-sided indoor football.",
       status: "coming-soon",
-      options: { teamSize: true, duration: true, difficulty: true, rulesPreset: false },
+      options: { teamSize: true, duration: true, difficulty: true },
     },
   ],
   defaultRules: { matchDuration: 300 },

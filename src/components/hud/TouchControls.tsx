@@ -23,7 +23,6 @@ export function TouchControls() {
       <div className="pointer-events-none absolute bottom-[max(1.5rem,env(safe-area-inset-bottom))] right-[max(1.5rem,env(safe-area-inset-right))] grid grid-cols-[auto_auto] items-end gap-3">
         <div className="flex flex-col gap-3">
           <AbilityButton />
-          {hasBall && carry === "school" && <ActionButton action="dribble" size="sm" label="Dribble" />}
           {labels ? (
             <ActionButton action="pass" size="md" label={labels.pass} />
           ) : hasBall ? (

@@ -163,29 +163,9 @@ function Crosshair() {
 function BottomLeft() {
   const stamina = useMatch((s) => s.stamina);
   const hasBall = useMatch((s) => s.hasBall);
-  const carry = useMatch((s) => s.carryRule);
-  const steps = useMatch((s) => s.stepsUsed);
-  const max = useMatch((s) => s.maxSteps);
-  const dribbling = useMatch((s) => s.dribbling);
-  const hold = useMatch((s) => s.holdTime);
   const streak = useMatch((s) => s.streak);
   return (
     <div className="absolute bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 flex -translate-x-1/2 flex-col items-center gap-2">
-      {hasBall && carry === "school" && (
-        <div className="glass flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold">
-          {dribbling ? (
-            <span className="text-accent">Dribbling</span>
-          ) : (
-            <>
-              <span className="text-mist">Steps</span>
-              {Array.from({ length: max }, (_, i) => (
-                <span key={i} className={cx("h-2 w-5 rounded-full", i < steps ? (steps >= max ? "bg-away" : "bg-chalk") : "bg-white/15")} />
-              ))}
-              <span className={cx("tabular ml-1", hold > 2 ? "text-away" : "text-mist")}>{Math.max(0, 3 - hold).toFixed(1)}s</span>
-            </>
-          )}
-        </div>
-      )}
       {streak >= 2 && <div className="text-xs font-semibold text-accent">Pass streak ×{streak}</div>}
       <div className="h-1.5 w-44 overflow-hidden rounded-full bg-white/10">
         <div className={cx("h-full rounded-full transition-[width] duration-150", stamina < 0.25 ? "bg-away" : "bg-chalk/80")} style={{ width: `${stamina * 100}%` }} />
@@ -205,7 +185,7 @@ function ActionHints() {
   const hints: Array<[string, string]> = custom
     ? custom
     : hasBall
-    ? [[`LMB / ${k(b.shoot)}`, "Shoot (hold)"], [`RMB / ${k(b.pass)}`, "Pass"], ...(carry === "school" ? ([[k(b.dribble), "Dribble"]] as Array<[string, string]>) : []), [k(b.jump), "Jump shot"]]
+    ? [[`LMB / ${k(b.shoot)}`, "Shoot (hold)"], [`RMB / ${k(b.pass)}`, "Pass"], [k(b.jump), "Jump shot"]]
     : steal
       ? [[k(b.interact), "Steal"], [k(b.jump), "Block"]]
       : near
