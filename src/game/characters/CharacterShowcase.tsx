@@ -31,7 +31,12 @@ export function CharacterShowcase() {
       p.action = "idle";
       p.actionTime = 0;
     }
-    if (turn.current) turn.current.rotation.y += dt * 0.35;
+    if (turn.current) {
+      // Debug hook (?debug): window.__showcaseYaw pins the turntable for screenshots.
+      const pinned = (window as unknown as { __showcaseYaw?: number }).__showcaseYaw;
+      if (typeof pinned === "number") turn.current.rotation.y = pinned;
+      else turn.current.rotation.y += dt * 0.35;
+    }
     if (ring.current) (ring.current.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(performance.now() / 500) * 0.15;
   });
 

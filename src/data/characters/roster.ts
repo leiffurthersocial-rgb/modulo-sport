@@ -46,6 +46,9 @@ export const ATHLETE: CharacterModelSpec = {
   rotationY: Math.PI,
   kit: { material: "MI_Superhero_Male", mask: "/assets/models/characters/athlete_m_kit.png" },
   hairMaterials: ["MI_Hair_1"],
+  skinReference: "#a97250",
+  eyeMaterial: "MI_Eyes",
+  headBone: "Head",
   variants: ["Hair_SimpleParted", "Hair_Buzzed", "Hair_Beard"],
   walkClipSpeed: 0.97,
   runClipSpeed: 5.36,
@@ -55,7 +58,12 @@ export const ATHLETE: CharacterModelSpec = {
   clipStart: { throw: 0.18, spike: 0.18 },
 };
 
-type Look = { hair: string[]; hairColor: string; skinTone: number; shoeColor: string };
+type Look = { hair: string[]; hairColor: string; skin: string; eyeColor: string; shoeColor: string; glasses?: boolean; bulk?: number };
+
+// Palette for the looks below.
+const SKIN = { white: "#e9c2a6", medium: "#d4a27f", tan: "#b87a4f", brown: "#6e4630" };
+const HAIR = { blonde: "#d9b77a", brown: "#5b3b24", black: "#16110e" };
+const EYES = { blue: "#4a86c8", brown: "#5a3418" };
 
 /**
  * Class fitness test results (Cooper 12-min run, standing broad jump, max pull-ups).
@@ -109,21 +117,19 @@ interface Student {
   volleyball: string;
   /** Shown on the character card. */
   description?: string;
-  /** Placeholder look until the real description is in. */
   look: Look;
 }
 
-// Looks (hair, colours) are placeholders until descriptions are provided.
 const STUDENTS: Student[] = [
-  { name: "Robin", tests: { heightCm: 180, weightKg: 60, cooperM: 2950, broadJumpCm: 220, pullUps: 5 }, primaryColor: "#c6ff3d", secondaryColor: "#1d2024", handball: "blink", volleyball: "dive", look: { hair: ["Hair_SimpleParted"], hairColor: "#2a1d14", skinTone: 1.08, shoeColor: "#2b3038" } },
-  { name: "Leif", tests: { heightCm: 179, weightKg: 67, cooperM: 2850, broadJumpCm: 257, pullUps: 21 }, primaryColor: "#f2f2ef", secondaryColor: "#2c3036", handball: "rocket", volleyball: "thunder", look: { hair: ["Hair_SimpleParted"], hairColor: "#a87b4f", skinTone: 1.12, shoeColor: "#f2f2f2" } },
-  { name: "Jovan", tests: { heightCm: 192, weightKg: 81, cooperM: 2700, broadJumpCm: 281, pullUps: 13 }, primaryColor: "#ff7a2f", secondaryColor: "#1d2024", handball: "skyhook", volleyball: "wall", look: { hair: ["Hair_Buzzed"], hairColor: "#1a1410", skinTone: 1.0, shoeColor: "#d9452b" } },
-  { name: "Lennard", tests: { heightCm: 175, weightKg: 60, cooperM: 2250, broadJumpCm: 240, pullUps: 21 }, primaryColor: "#58b7ff", secondaryColor: "#22262b", handball: "curve", volleyball: "float", look: { hair: ["Hair_SimpleParted"], hairColor: "#6b4a2c", skinTone: 1.12, shoeColor: "#2b3038" } },
-  { name: "Till", tests: { heightCm: 179, weightKg: 60, cooperM: 2900, broadJumpCm: 225, pullUps: 10 }, primaryColor: "#b49cff", secondaryColor: "#1d2024", handball: "playmaker", volleyball: "perfectset", look: { hair: ["Hair_Buzzed"], hairColor: "#7a5a3a", skinTone: 1.1, shoeColor: "#f2f2f2" } },
-  { name: "Erim", tests: { heightCm: 173, weightKg: 64, cooperM: 2200, broadJumpCm: 210, pullUps: 5 }, primaryColor: "#ffd04a", secondaryColor: "#2c3036", handball: "focus", volleyball: "focus", look: { hair: ["Hair_SimpleParted"], hairColor: "#141010", skinTone: 0.95, shoeColor: "#3a6fd8" } },
-  { name: "Leo", tests: { heightCm: 172, weightKg: 73, cooperM: 2850, broadJumpCm: 274, pullUps: null }, primaryColor: "#4fe3b0", secondaryColor: "#1d2024", handball: "bulldozer", volleyball: "skyspike", look: { hair: ["Hair_Buzzed", "Hair_Beard"], hairColor: "#3b2a1c", skinTone: 1.05, shoeColor: "#2b3038" } },
+  { name: "Robin", tests: { heightCm: 180, weightKg: 60, cooperM: 2950, broadJumpCm: 220, pullUps: 5 }, primaryColor: "#c6ff3d", secondaryColor: "#1d2024", handball: "blink", volleyball: "dive", look: { hair: ["Hair_SimpleParted"], hairColor: HAIR.blonde, skin: SKIN.white, eyeColor: EYES.brown, shoeColor: "#2b3038" } },
+  { name: "Leif", tests: { heightCm: 179, weightKg: 67, cooperM: 2850, broadJumpCm: 257, pullUps: 21 }, primaryColor: "#f2f2ef", secondaryColor: "#2c3036", handball: "rocket", volleyball: "thunder", look: { hair: ["Hair_SimpleParted"], hairColor: HAIR.brown, skin: SKIN.white, eyeColor: EYES.blue, shoeColor: "#f2f2f2" } },
+  { name: "Jovan", tests: { heightCm: 192, weightKg: 81, cooperM: 2700, broadJumpCm: 281, pullUps: 13 }, primaryColor: "#ff7a2f", secondaryColor: "#1d2024", handball: "skyhook", volleyball: "wall", look: { hair: ["Hair_SimpleParted"], hairColor: HAIR.brown, skin: SKIN.white, eyeColor: EYES.brown, shoeColor: "#d9452b" } },
+  { name: "Lennard", tests: { heightCm: 175, weightKg: 60, cooperM: 2250, broadJumpCm: 240, pullUps: 21 }, primaryColor: "#58b7ff", secondaryColor: "#22262b", handball: "curve", volleyball: "float", look: { hair: ["Hair_SimpleParted"], hairColor: HAIR.brown, skin: SKIN.white, eyeColor: EYES.brown, shoeColor: "#2b3038", glasses: true } },
+  { name: "Till", tests: { heightCm: 179, weightKg: 60, cooperM: 2900, broadJumpCm: 225, pullUps: 10 }, primaryColor: "#b49cff", secondaryColor: "#1d2024", handball: "playmaker", volleyball: "perfectset", look: { hair: ["Hair_SimpleParted"], hairColor: HAIR.blonde, skin: SKIN.white, eyeColor: EYES.blue, shoeColor: "#f2f2f2" } },
+  { name: "Erim", tests: { heightCm: 173, weightKg: 64, cooperM: 2200, broadJumpCm: 210, pullUps: 5 }, primaryColor: "#ffd04a", secondaryColor: "#2c3036", handball: "focus", volleyball: "focus", look: { hair: ["Hair_SimpleParted", "Hair_Beard"], hairColor: HAIR.black, skin: SKIN.medium, eyeColor: EYES.brown, shoeColor: "#3a6fd8" } },
+  { name: "Leo", tests: { heightCm: 172, weightKg: 73, cooperM: 2850, broadJumpCm: 274, pullUps: null }, primaryColor: "#4fe3b0", secondaryColor: "#1d2024", handball: "bulldozer", volleyball: "skyspike", look: { hair: ["Hair_SimpleParted"], hairColor: HAIR.brown, skin: SKIN.tan, eyeColor: EYES.brown, shoeColor: "#2b3038", bulk: 1.1 } },
   // No test results yet: neutral attributes until they come in.
-  { name: "Tusya", tests: null, primaryColor: "#ff5f7e", secondaryColor: "#22262b", handball: "magnet", volleyball: "magnet", look: { hair: ["Hair_Buzzed"], hairColor: "#141010", skinTone: 0.5, shoeColor: "#f2f2f2" } },
+  { name: "Tusya", tests: null, primaryColor: "#ff5f7e", secondaryColor: "#22262b", handball: "magnet", volleyball: "magnet", look: { hair: ["Hair_Buzzed"], hairColor: HAIR.black, skin: SKIN.brown, eyeColor: EYES.brown, shoeColor: "#f2f2f2" } },
 ];
 
 const CLASS_PULL_UPS = median(STUDENTS.flatMap((s) => (s.tests?.pullUps != null ? [s.tests.pullUps] : [])));
@@ -144,7 +150,10 @@ export const roster: CharacterDefinition[] = STUDENTS.map((st, i) => {
       build: derived.build,
       hair: l.hair,
       hairColor: l.hairColor,
-      skinTone: l.skinTone,
+      skin: l.skin,
+      eyeColor: l.eyeColor,
+      glasses: l.glasses,
+      bulk: l.bulk,
       shoeColor: l.shoeColor,
     },
     attributes: derived.attributes,

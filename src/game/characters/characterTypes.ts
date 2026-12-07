@@ -63,6 +63,12 @@ export interface CharacterModelSpec {
   kit?: { material: string; mask: string };
   /** Material names tinted with `appearance.hairColor`. */
   hairMaterials?: string[];
+  /** Typical skin colour of the body texture, the reference for `appearance.skin`. */
+  skinReference?: string;
+  /** Eye material whose iris is recoloured with `appearance.eyeColor`. */
+  eyeMaterial?: string;
+  /** Bone that accessories (glasses) attach to. */
+  headBone?: string;
 }
 
 export interface CharacterAppearance {
@@ -76,8 +82,12 @@ export interface CharacterAppearance {
   /** Which optional meshes (hairstyle, beard) of the model to show. */
   hair?: string[];
   hairColor?: string;
-  /** Skin brightness multiplier: 1 = model default, lower = darker. */
-  skinTone?: number;
+  /** Skin colour (the body texture is recoloured towards it). */
+  skin?: string;
+  eyeColor?: string;
+  glasses?: boolean;
+  /** Extra width for muscular builds (1 = as `build` says). */
+  bulk?: number;
   shoeColor?: string;
 }
 

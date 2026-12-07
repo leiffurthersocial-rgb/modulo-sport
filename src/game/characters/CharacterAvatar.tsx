@@ -254,7 +254,7 @@ function kitMask(url: string) {
  * from a mask, plus a skin-tone multiplier on the rest. Fabric areas get a
  * flattened normal map so the kit doesn't show the body's muscle detail.
  */
-function kitMaterial(base: THREE.MeshStandardMaterial, mask: THREE.Texture, c: { shirt: string; shorts: string; shoe: string; skin: number }) {
+function kitMaterial(base: THREE.MeshStandardMaterial, mask: THREE.Texture, c: { shirt: string; shorts: string; shoe: string; skin: THREE.Vector3 }) {
   const m = base.clone();
   const uniforms = {
     kitMap: { value: mask },
@@ -267,14 +267,14 @@ function kitMaterial(base: THREE.MeshStandardMaterial, mask: THREE.Texture, c: {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.fragmentShader =
-      "uniform sampler2D kitMap;\nuniform vec3 kitShirt, kitShorts, kitShoe, kitSock;\nuniform float kitSkin;\n" +
+      "uniform sampler2D kitMap;\nuniform vec3 kitShirt, kitShorts, kitShoe, kitSock, kitSkin;\n" +
       sh.fragmentShader
         .replace(
           "#include <map_fragment>",
           `#include <map_fragment>
   vec3 kk = texture2D(kitMap, vMapUv).rgb;
   float kitAmt = clamp(kk.r + kk.g + kk.b * 2.0, 0.0, 1.0);
-  diffuseColor.rgb *= mix(kitSkin, 1.0, kitAmt);
+  diffuseColor.rgb *= mix(kitSkin, vec3(1.0), kitAmt);
   diffuseColor.rgb = mix(diffuseColor.rgb, kitShirt, kk.r);
   diffuseColor.rgb = mix(diffuseColor.rgb, kitShorts, kk.g);
   diffuseColor.rgb = mix(diffuseColor.rgb, kitSock, clamp(kk.b * 2.0, 0.0, 1.0));
@@ -287,8 +287,86 @@ function kitMaterial(base: THREE.MeshStandardMaterial, mask: THREE.Texture, c: {
   normal = normalize( tbn * mapN );`,
         );
   };
-  m.customProgramCacheKey = () => "athlete-kit-1";
+  m.customProgramCacheKey = () => "athlete-kit-2";
   return m;
+}
+
+/** Per-channel multiplier (linear) that turns the texture's typical skin into `target`. */
+function skinMultiplier(reference: string, target: string | undefined) {
+  if (!target) return new THREE.Vector3(1, 1, 1);
+  const r = new THREE.Color(reference);
+  const t = new THREE.Color(target);
+  const k = (a: number, b: number) => THREE.MathUtils.clamp(a / Math.max(b, 1e-3), 0.15, 2.6);
+  return new THREE.Vector3(k(t.r, r.r), k(t.g, r.g), k(t.b, r.b));
+}
+
+/** Recolours the iris (a ring around the eye texture's centre), keeping its shading. */
+function eyeMaterial(base: THREE.MeshStandardMaterial, color: string) {
+  const m = base.clone();
+  const iris = { value: new THREE.Color(color) };
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.irisColor = iris;
+    sh.fragmentShader =
+      "uniform vec3 irisColor;\n" +
+      sh.fragmentShader.replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+  float irisD = distance(vMapUv, vec2(0.5));
+  float irisK = 1.0 - smoothstep(0.1, 0.118, irisD);
+  float irisL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+  diffuseColor.rgb = mix(diffuseColor.rgb, irisColor * clamp(irisL * 3.2, 0.0, 1.4), irisK);`,
+      );
+  };
+  m.customProgramCacheKey = () => "athlete-eye-1";
+  return m;
+}
+
+const glassesMat = new THREE.MeshStandardMaterial({ color: "#1b1c1f", roughness: 0.35, metalness: 0.4 });
+
+/**
+ * Simple glasses fitted to the eyes mesh in the rest pose and parented to the
+ * head bone so they follow every animation.
+ */
+function addGlasses(root: THREE.Object3D, eyes: THREE.Mesh | undefined, head: THREE.Object3D | undefined) {
+  if (!eyes || !head) return;
+  root.updateMatrixWorld(true);
+  // The body is quantized, so the raw geometry bounds are in normalized space;
+  // the skinned bounds apply the bones and give the eyes' real rest position.
+  let box: THREE.Box3;
+  if ((eyes as THREE.SkinnedMesh).isSkinnedMesh) {
+    const sk = eyes as THREE.SkinnedMesh;
+    sk.computeBoundingBox();
+    box = sk.boundingBox!.clone().applyMatrix4(eyes.matrixWorld);
+  } else {
+    eyes.geometry.computeBoundingBox();
+    box = eyes.geometry.boundingBox!.clone().applyMatrix4(eyes.matrixWorld);
+  }
+  const size = box.getSize(new THREE.Vector3());
+  const c = box.getCenter(new THREE.Vector3());
+  const eyeR = size.y / 2;
+  const sep = size.x / 2 - eyeR;
+  const lensR = Math.max(0.021, eyeR * 1.55);
+  const tube = 0.0028;
+  const g = new THREE.Group();
+  g.name = "Glasses";
+  const front = box.max.z + 0.012;
+  const rim = new THREE.TorusGeometry(lensR, tube, 6, 28);
+  for (const side of [-1, 1]) {
+    const r = new THREE.Mesh(rim, glassesMat);
+    r.scale.set(1.12, 0.82, 1);
+    r.position.set(c.x + side * sep, c.y, front);
+    g.add(r);
+    // Temple arm back to the ear.
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(tube * 1.6, tube * 2, 0.11), glassesMat);
+    arm.position.set(c.x + side * (sep + lensR * 1.12 + 0.004), c.y + 0.004, front - 0.055);
+    g.add(arm);
+  }
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.004, 2 * sep - 2 * lensR * 1.12) + 0.004, tube * 1.6, tube * 1.6), glassesMat);
+  bridge.position.set(c.x, c.y + lensR * 0.3, front);
+  g.add(bridge);
+  g.traverse((o) => void ((o as THREE.Mesh).castShadow = false));
+  root.add(g);
+  head.attach(g);
 }
 
 /**
@@ -335,7 +413,9 @@ function GLBAvatarInner({ character, pose, bib, castShadow = true, clipSource }:
         if (!c) {
           const std = m as THREE.MeshStandardMaterial;
           if (spec.kit && m.name === spec.kit.material) {
-            c = kitMaterial(std, kitMask(spec.kit.mask), { shirt: primary, shorts: a.secondaryColor, shoe: a.shoeColor ?? "#2b3038", skin: a.skinTone ?? 1 });
+            c = kitMaterial(std, kitMask(spec.kit.mask), { shirt: primary, shorts: a.secondaryColor, shoe: a.shoeColor ?? "#2b3038", skin: skinMultiplier(spec.skinReference ?? "#a97250", a.skin) });
+          } else if (spec.eyeMaterial && m.name === spec.eyeMaterial && a.eyeColor) {
+            c = eyeMaterial(std, a.eyeColor);
           } else {
             c = m.clone();
             const cs = c as THREE.MeshStandardMaterial;
@@ -353,8 +433,16 @@ function GLBAvatarInner({ character, pose, bib, castShadow = true, clipSource }:
       };
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(swap) : swap(mesh.material);
     });
+    if (a.glasses) {
+      let eyes: THREE.Mesh | undefined;
+      clone.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh && spec.eyeMaterial && (m.material as THREE.Material).name === spec.eyeMaterial) eyes = m;
+      });
+      addGlasses(clone, eyes, spec.headBone ? clone.getObjectByName(spec.headBone) : undefined);
+    }
     return clone;
-  }, [gltf.scene, spec, primary, a.secondaryColor, hairKey, a.hairColor, a.skinTone, a.shoeColor, castShadow]);
+  }, [gltf.scene, spec, primary, a.secondaryColor, hairKey, a.hairColor, a.skin, a.eyeColor, a.glasses, a.shoeColor, castShadow]);
 
   useEffect(
     () => () => {
@@ -382,7 +470,7 @@ function GLBAvatarInner({ character, pose, bib, castShadow = true, clipSource }:
   const tilt = useRef(0);
 
   const heightScale = spec.nativeHeight ? a.height / spec.nativeHeight : 1;
-  const width = a.build === "slim" ? 0.93 : a.build === "broad" ? 1.08 : 1;
+  const width = (a.build === "slim" ? 0.93 : a.build === "broad" ? 1.08 : 1) * (a.bulk ?? 1);
   const baseScale = (spec.scale ?? 1) * heightScale;
 
   useFrame((_, dt) => {
