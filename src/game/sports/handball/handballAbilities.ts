@@ -19,7 +19,7 @@ import { clamp, rand } from "./handballMath";
  * use theirs with simple situational heuristics. All tuning lives in
  * HANDBALL_ABILITIES so it can be rebalanced without touching game code.
  */
-export type HandballAbilityId = "rocket" | "curve" | "bulldozer" | "blink" | "skyhook" | "magnet" | "playmaker" | "focus";
+export type HandballAbilityId = "turbo" | "rocket" | "curve" | "bulldozer" | "blink" | "skyhook" | "magnet" | "playmaker" | "focus";
 
 /** Visual flavour carried by a ball flight. "hot" = hot-hand shot after a Playmaker pass. */
 export type FlightSpecial = HandballAbilityId | "hot";
@@ -40,13 +40,24 @@ export interface AbilityDef {
 }
 
 export const HANDBALL_ABILITIES: Record<HandballAbilityId, AbilityDef> = {
+  turbo: {
+    id: "turbo",
+    name: "Turbo",
+    glyph: "TU",
+    tagline: "Catch me if you can.",
+    description: "5 s: +40% top speed, much quicker acceleration and free sprinting (no stamina used).",
+    cooldown: 20,
+    kind: "timed",
+    duration: 5,
+    color: "#7dff6a",
+  },
   rocket: {
     id: "rocket",
     name: "Rocket Arm",
     glyph: "RA",
     tagline: "Next shot is a missile.",
     description: "Arms your next shot: ~45% faster, dead straight, leaves a fire trail. Keepers barely see it.",
-    cooldown: 22,
+    cooldown: 30,
     kind: "armed",
     duration: 12,
     color: "#ff6a2b",
@@ -55,9 +66,9 @@ export const HANDBALL_ABILITIES: Record<HandballAbilityId, AbilityDef> = {
     id: "curve",
     name: "Banana Curve",
     glyph: "BC",
-    tagline: "Bend it around the keeper.",
-    description: "Arms your next shot or pass with huge side-spin. Strafe left/right while throwing to pick the curl.",
-    cooldown: 18,
+    tagline: "Aim at the corner. It gets there.",
+    description: "Arms your next shot: it leaves wide and bends back onto exactly where you aimed, around the keeper. Strafe while shooting to pick the side.",
+    cooldown: 15,
     kind: "armed",
     duration: 12,
     color: "#4fd2ff",
@@ -67,8 +78,8 @@ export const HANDBALL_ABILITIES: Record<HandballAbilityId, AbilityDef> = {
     name: "Bulldozer",
     glyph: "BD",
     tagline: "Nobody stops you.",
-    description: "5 s: +30% speed, unstealable, no step limit, and defenders in your way get knocked aside.",
-    cooldown: 24,
+    description: "5 s: +15% speed, unstealable, and defenders in your way get knocked aside.",
+    cooldown: 28,
     kind: "timed",
     duration: 5,
     color: "#ffb02e",
@@ -79,7 +90,7 @@ export const HANDBALL_ABILITIES: Record<HandballAbilityId, AbilityDef> = {
     glyph: "BL",
     tagline: "Now you see me…",
     description: "Instant 4–5 m dash in your move direction. Defenders right next to you lose their footing.",
-    cooldown: 11,
+    cooldown: 13,
     kind: "instant",
     duration: 0,
     color: "#b6f0ff",
@@ -90,7 +101,7 @@ export const HANDBALL_ABILITIES: Record<HandballAbilityId, AbilityDef> = {
     glyph: "SH",
     tagline: "Fly over the 6 m line.",
     description: "Launches you into a huge, floaty jump with slow motion while you hold the ball. Shots from the air are hard to save.",
-    cooldown: 20,
+    cooldown: 24,
     kind: "timed",
     duration: 3,
     color: "#b89cff",
@@ -101,7 +112,7 @@ export const HANDBALL_ABILITIES: Record<HandballAbilityId, AbilityDef> = {
     glyph: "MH",
     tagline: "The ball comes to you.",
     description: "6 s: loose balls and nearby passes bend into your hands, catches never fail, steals almost always work.",
-    cooldown: 22,
+    cooldown: 20,
     kind: "timed",
     duration: 6,
     color: "#ff4fa0",
@@ -112,7 +123,7 @@ export const HANDBALL_ABILITIES: Record<HandballAbilityId, AbilityDef> = {
     glyph: "PM",
     tagline: "Make everyone better.",
     description: "7 s: laser-fast perfect passes. Whoever catches one gets a Hot Hand — their next shot is deadly accurate.",
-    cooldown: 22,
+    cooldown: 24,
     kind: "timed",
     duration: 7,
     color: "#ffd23f",
@@ -123,7 +134,7 @@ export const HANDBALL_ABILITIES: Record<HandballAbilityId, AbilityDef> = {
     glyph: "FO",
     tagline: "Everyone else slows down.",
     description: "4 s of bullet time: the world moves at a third of the speed, you don't. AI with Focus gets a perfectly placed shot instead.",
-    cooldown: 26,
+    cooldown: 34,
     kind: "timed",
     duration: 4,
     color: "#e9f4ff",
@@ -133,7 +144,7 @@ export const HANDBALL_ABILITIES: Record<HandballAbilityId, AbilityDef> = {
 /** AI players get (and use) their abilities too. Off for now: abilities are the human's edge. */
 export const AI_USES_ABILITIES = false;
 
-export const ABILITY_ORDER: HandballAbilityId[] = ["rocket", "curve", "bulldozer", "blink", "skyhook", "magnet", "playmaker", "focus"];
+export const ABILITY_ORDER: HandballAbilityId[] = ["turbo", "rocket", "curve", "bulldozer", "blink", "skyhook", "magnet", "playmaker", "focus"];
 
 export function handballAbilityFor(characterAbilities: Record<string, string> | undefined, fallbackIndex: number): AbilityDef {
   const id = characterAbilities?.handball as HandballAbilityId | undefined;
@@ -256,6 +267,12 @@ export class AbilitySystem {
     a.abilityFlash = 1;
 
     switch (s.def.id) {
+      case "turbo":
+        if (human) {
+          playerRuntime.staminaFree = true;
+          CameraEffects.kickFov(8);
+        }
+        break;
       case "blink":
         this.blink(a);
         break;
@@ -278,6 +295,7 @@ export class AbilitySystem {
   private end(a: Athlete, s: AbilityState) {
     s.armed = false;
     if (!a.isHuman) return;
+    if (s.def.id === "turbo") playerRuntime.staminaFree = false;
     if (s.def.id === "skyhook") playerRuntime.gravityScale = 1;
     if (s.def.id === "focus") {
       playerRuntime.timeImmune = false;
@@ -371,7 +389,8 @@ export class AbilitySystem {
 
   // ---------------------------------------------------------------- hooks used by the sim
   speedFactor(a: Athlete) {
-    if (this.is(a, "bulldozer")) return 1.3;
+    if (this.is(a, "turbo")) return 1.4;
+    if (this.is(a, "bulldozer")) return 1.15;
     return 1;
   }
 
@@ -401,13 +420,6 @@ export class AbilitySystem {
       to.hotHand = 6;
       return { speed: speed * 1.6, error: 0, special: "playmaker", spin: 0 };
     }
-    const s = from.ability;
-    if (s?.armed && s.def.id === "curve" && from.isHuman) {
-      s.armed = false;
-      s.left = 0;
-      const strafe = InputManager.getMove().x;
-      return { speed, error, special: "curve", spin: Math.sign(strafe) || 1 };
-    }
     return { speed, error, special: null, spin: 0 };
   }
 
@@ -415,10 +427,11 @@ export class AbilitySystem {
    * Modifies a shot in place (velocity / spin) and returns flight extras.
    * Called by the sim for every shot.
    */
-  modifyShot(a: Athlete, from: THREE.Vector3, vel: THREE.Vector3, spin: THREE.Vector3): { special: FlightSpecial | null; magnusBoost: number } {
+  modifyShot(a: Athlete, from: THREE.Vector3, vel: THREE.Vector3, spin: THREE.Vector3): { special: FlightSpecial | null; magnusBoost: number; curveAimZ?: number } {
     const s = a.ability;
     let special: FlightSpecial | null = null;
     let magnusBoost = 1;
+    let curveAimZ: number | undefined;
     const consume = () => {
       if (!s) return;
       s.armed = false;
@@ -431,17 +444,9 @@ export class AbilitySystem {
       consume();
       if (a.isHuman || a.pos.distanceTo(this.sim.human.pos) < 16) CameraEffects.impulse(a.isHuman ? 0.4 : 0.15);
     } else if (s?.armed && s.def.id === "curve") {
-      let side: number;
-      if (a.isHuman) side = Math.sign(InputManager.getMove().x) || 1;
-      else side = Math.sign(-from.z * Math.sign(vel.x || 1)) || 1;
-      // Lateral Magnus force = -wy·|v|·right, so wy = -side·W curls to `side`.
-      spin.set(spin.x * 0.3, -side * 70, spin.z * 0.3);
-      if (!a.isHuman) {
-        // AI aims outside the post and lets the curl bring it back.
-        const right = _v.set(-vel.z, 0, vel.x).normalize();
-        vel.addScaledVector(right, -side * 2.2);
-      }
-      magnusBoost = 3.5;
+      curveAimZ = this.curve(a, from, vel);
+      spin.set(0, spin.y, 0); // visual spin only; the bend is applied by the sim
+      magnusBoost = 0;
       special = "curve";
       consume();
     } else if (s?.armed && (s.def.id === "skyhook" || s.def.id === "focus") && !a.isHuman) {
@@ -454,7 +459,29 @@ export class AbilitySystem {
       a.hotHand = 0;
       vel.multiplyScalar(1.15);
     }
-    return { special, magnusBoost };
+    return { special, magnusBoost, curveAimZ };
+  }
+
+  /**
+   * Banana Curve: turns the shot outward and returns the z it was aimed at on
+   * the goal line; the sim then bends it back so it crosses exactly there. The
+   * bow goes away from the keeper (or the way the human strafes), so the
+   * keeper, who reads the ball's current line, shifts the wrong way.
+   */
+  private curve(a: Athlete, from: THREE.Vector3, vel: THREE.Vector3): number | undefined {
+    const goal = this.sim.targetGoal(a.team);
+    const dx = goal.x - from.x;
+    if (Math.abs(vel.x) < 1 || dx * vel.x <= 0) return undefined;
+    const aimZ = from.z + (vel.z / vel.x) * dx;
+    const keeper = this.sim.athletes.find((k) => k.role === "keeper" && k.team === goal.team);
+    const strafe = a.isHuman ? InputManager.getMove().x : 0;
+    // Human strafe is screen-relative: "right" while facing +x is +z.
+    const strafeZ = strafe * Math.sign(vel.x);
+    let side = Math.abs(strafe) > 0.3 ? Math.sign(strafeZ) : Math.sign(aimZ - (keeper?.pos.z ?? 0));
+    if (!side) side = Math.random() < 0.5 ? -1 : 1;
+    // Launch ~23° outward across the goal; forward speed is kept.
+    vel.z += side * Math.abs(vel.x) * 0.42;
+    return aimZ;
   }
 
   /** Multiplier on the keeper's save probability for a flight. */
@@ -463,7 +490,7 @@ export class AbilitySystem {
       case "rocket":
         return 0.4;
       case "curve":
-        return 0.55;
+        return 0.45;
       case "skyhook":
         return 0.5;
       case "hot":
@@ -502,6 +529,9 @@ export class AbilitySystem {
         break;
       case "bulldozer":
         if (holding && nearestOpp < 3.2 && distGoal < 16) this.activate(a);
+        break;
+      case "turbo":
+        if (holding && distGoal > 10 && distGoal < 26) this.activate(a);
         break;
       case "blink":
         if (holding && nearestOpp < 2.2) this.activate(a);

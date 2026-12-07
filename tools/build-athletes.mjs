@@ -105,13 +105,65 @@ async function kitMask(doc, bodyNodeName, outFile, opts = {}) {
   }
   await sharp(Buffer.from(img), { raw: { width: R, height: R, channels: 3 } }).resize(512, 512, { kernel: 'lanczos3' }).png({ compressionLevel: 9, palette: false }).toFile(outFile);
   console.log('mask ->', outFile);
+  // Per-vertex class too (0 shirt, 1 shorts, ...), for loosening the kit.
+  const cls = new Int8Array(nv);
+  for (let v = 0; v < nv; v++) cls[v] = classify([P[v*3], P[v*3+1], P[v*3+2]], arm[v], leg[v]);
+  return { prim, cls, J };
+}
+
+// ---------- loose kit: the kit is painted on a muscular body, so the shirt (and
+// shorts) would show every ab. Smooth those regions (filling the grooves, never
+// shrinking) and push them a little off the body so they read as fabric.
+function loosenKit(prim, cls, J) {
+  const posA = prim.getAttribute('POSITION'); const P = posA.getArray();
+  const nv = P.length / 3; const idx = prim.getIndices().getArray();
+  // Weld UV-seam duplicates so the surface stays closed.
+  const key = new Map(); const canon = new Int32Array(nv);
+  for (let v = 0; v < nv; v++) { const k = `${Math.round(P[v*3]*1e5)},${Math.round(P[v*3+1]*1e5)},${Math.round(P[v*3+2]*1e5)}`; let c = key.get(k); if (c === undefined) { c = v; key.set(k, v); } canon[v] = c; }
+  const nb = Array.from({ length: nv }, () => new Set());
+  for (let t = 0; t < idx.length; t += 3) for (let i = 0; i < 3; i++) { const a = canon[idx[t+i]], b = canon[idx[t+(i+1)%3]]; nb[a].add(b); nb[b].add(a); }
+  // Kit weight per canonical vertex (1 shirt/shorts), softened at the hems.
+  let w = new Float32Array(nv);
+  for (let v = 0; v < nv; v++) if (cls[v] === 0 || cls[v] === 1) w[canon[v]] = 1;
+  for (let it = 0; it < 2; it++) { const n = w.slice(); for (let v = 0; v < nv; v++) { if (canon[v] !== v || !nb[v].size) continue; let s = w[v]; for (const u of nb[v]) s += w[u]; n[v] = s / (nb[v].size + 1); } w = n; }
+  // Vertex normals (area weighted) of the original surface.
+  const normals = (pos) => { const N = new Float32Array(nv*3);
+    for (let t = 0; t < idx.length; t += 3) { const [a,b,c] = [canon[idx[t]], canon[idx[t+1]], canon[idx[t+2]]];
+      const e1 = [0,1,2].map(k => pos[b*3+k]-pos[a*3+k]), e2 = [0,1,2].map(k => pos[c*3+k]-pos[a*3+k]);
+      const n = [e1[1]*e2[2]-e1[2]*e2[1], e1[2]*e2[0]-e1[0]*e2[2], e1[0]*e2[1]-e1[1]*e2[0]];
+      for (const v of [a,b,c]) for (let k = 0; k < 3; k++) N[v*3+k] += n[k]; }
+    for (let v = 0; v < nv; v++) { const l = Math.hypot(N[v*3],N[v*3+1],N[v*3+2]) || 1; for (let k = 0; k < 3; k++) N[v*3+k] /= l; } return N; };
+  const N0 = normals(P);
+  let S = Float32Array.from(P);
+  for (let it = 0; it < 14; it++) { const n = S.slice();
+    for (let v = 0; v < nv; v++) { if (canon[v] !== v || w[v] <= 0 || !nb[v].size) continue;
+      const m = [0,0,0]; for (const u of nb[v]) for (let k = 0; k < 3; k++) m[k] += S[u*3+k];
+      for (let k = 0; k < 3; k++) n[v*3+k] = S[v*3+k] + 0.6 * (m[k] / nb[v].size - S[v*3+k]); }
+    S = n; }
+  let moved = 0;
+  const Q = Float32Array.from(P);
+  for (let v = 0; v < nv; v++) { const c = canon[v]; const wv = w[c]; if (wv <= 0) continue;
+    const d = [0,1,2].map(k => S[c*3+k] - P[c*3+k]); const n = [N0[c*3], N0[c*3+1], N0[c*3+2]];
+    const dn = Math.max(0, d[0]*n[0] + d[1]*n[1] + d[2]*n[2]); // fill grooves, never shrink
+    // Torso gets more room than the sleeves / shorts legs.
+    const y = P[c*3+1]; const torso = y > J.pelvis[1] - 0.02 && Math.abs(P[c*3]) < 0.2 ? 1 : 0.6;
+    const off = (dn + 0.009 * torso + 0.004) * wv;
+    for (let k = 0; k < 3; k++) Q[v*3+k] = P[c*3+k] + n[k] * off;
+    moved++; }
+  posA.setArray(Q);
+  // Fresh normals for the loosened surface, copied to every seam duplicate.
+  const N1 = normals(Q); const nA = prim.getAttribute('NORMAL'); const NA = nA.getArray();
+  for (let v = 0; v < nv; v++) { const c = canon[v]; if (w[c] <= 0) continue; for (let k = 0; k < 3; k++) NA[v*3+k] = N1[c*3+k]; }
+  nA.setArray(NA);
+  console.log('loosened kit vertices:', moved);
 }
 
 async function buildBody(key, baseFile, bodyNode, hairs, maskOpts) {
   const doc = await io.read(`${W}/base/${baseFile}`);
   const root = doc.getRoot(); const skin = root.listSkins()[0]; const armature = root.listScenes()[0].listChildren()[0];
   const baseJoints = skin.listJoints().map(j => j.getName());
-  await kitMask(doc, bodyNode, `${OUT}/athlete_${key}_kit.png`, maskOpts);
+  const km = await kitMask(doc, bodyNode, `${OUT}/athlete_${key}_kit.png`, maskOpts);
+  loosenKit(km.prim, km.cls, km.J);
   for (const h of hairs) {
     const hd = await io.read(`${W}/hair/${h}.gltf`);
     const hj = hd.getRoot().listSkins()[0].listJoints().map(j => j.getName());

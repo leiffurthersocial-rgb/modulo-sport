@@ -77,6 +77,7 @@ export function PlayerController({ spawn, spawnYaw, bodyHeight, factors, jumpEna
     playerRuntime.stamina = 1;
     playerRuntime.frozen = false;
     playerRuntime.speedMultiplier = 1;
+    playerRuntime.staminaFree = false;
     playerRuntime.launch = 0;
     playerRuntime.gravityScale = 1;
     playerRuntime.timeImmune = false;
@@ -119,7 +120,7 @@ export function PlayerController({ spawn, spawnYaw, bodyHeight, factors, jumpEna
       const tuning: MovementTuning = {
         walkSpeed: 4.3 * factors.speed,
         sprintSpeed: 7.0 * factors.speed,
-        acceleration: 32 * factors.agility,
+        acceleration: 32 * factors.agility * Math.max(1, playerRuntime.speedMultiplier),
         deceleration: 26 * factors.agility,
         airControl: 0.35,
         gravity: gravity * playerRuntime.gravityScale,
@@ -189,7 +190,7 @@ export function PlayerController({ spawn, spawnYaw, bodyHeight, factors, jumpEna
       playerRuntime.velocity.copy(state.velocity);
       playerRuntime.grounded = state.grounded;
       playerRuntime.sprinting = state.sprinting;
-      if (getDebug().infiniteStamina) state.stamina = 1;
+      if (getDebug().infiniteStamina || playerRuntime.staminaFree) state.stamina = 1;
       playerRuntime.stamina = state.stamina;
 
       // ---- Head bob + footsteps

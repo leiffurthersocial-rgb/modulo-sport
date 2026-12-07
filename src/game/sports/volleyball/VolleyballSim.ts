@@ -132,11 +132,15 @@ interface VSkill {
   beatBlock: number;
 }
 
+/** Opponents. Tuned so a match is winnable and fun, harder levels just ask more of you. */
 const SKILL: Record<Difficulty, VSkill> = {
-  easy: { move: 4.2, reaction: 0.42, passError: 1.3, serveError: 0.12, spikeSpeed: [11, 14], spikeError: 0.22, shank: 0.18, block: 0.15, beatBlock: 0.3 },
-  normal: { move: 5.0, reaction: 0.3, passError: 0.85, serveError: 0.07, spikeSpeed: [13, 17], spikeError: 0.14, shank: 0.1, block: 0.3, beatBlock: 0.5 },
-  hard: { move: 5.8, reaction: 0.2, passError: 0.5, serveError: 0.04, spikeSpeed: [15, 20], spikeError: 0.08, shank: 0.05, block: 0.45, beatBlock: 0.7 },
+  easy: { move: 3.9, reaction: 0.5, passError: 1.5, serveError: 0.16, spikeSpeed: [10, 12.5], spikeError: 0.26, shank: 0.22, block: 0.1, beatBlock: 0.2 },
+  normal: { move: 4.5, reaction: 0.38, passError: 1.1, serveError: 0.1, spikeSpeed: [11.5, 14.5], spikeError: 0.18, shank: 0.14, block: 0.2, beatBlock: 0.35 },
+  hard: { move: 5.2, reaction: 0.26, passError: 0.7, serveError: 0.06, spikeSpeed: [13.5, 17.5], spikeError: 0.11, shank: 0.08, block: 0.35, beatBlock: 0.55 },
 };
+
+/** Your AI teammates: always reliable, so rallies are won or lost by you. */
+const MATE_SKILL: VSkill = { move: 5.6, reaction: 0.22, passError: 0.45, serveError: 0.04, spikeSpeed: [13, 17], spikeError: 0.1, shank: 0.05, block: 0.35, beatBlock: 0.5 };
 
 export interface VSimConfig {
   modeId: VModeId;
@@ -156,7 +160,13 @@ const _tv = new THREE.Vector3();
 
 export class VolleyballSim {
   readonly cfg: VSimConfig;
+  /** Opponent skill. */
   readonly skill: VSkill;
+  readonly mateSkill: VSkill;
+  /** Skill of an AI athlete: teammates of the human use MATE_SKILL. */
+  private sk(a: VAthlete) {
+    return a.team === this.human.team ? this.mateSkill : this.skill;
+  }
   readonly athletes: VAthlete[] = [];
   readonly human: VAthlete;
   readonly netTop: number;
@@ -192,6 +202,7 @@ export class VolleyballSim {
   constructor(cfg: VSimConfig) {
     this.cfg = cfg;
     this.skill = SKILL[cfg.difficulty];
+    this.mateSkill = MATE_SKILL;
     this.netTop = cfg.netHeight;
     getMatch().reset();
     const humanChar = CharacterRegistry.get(cfg.humanCharacterId);
@@ -573,7 +584,8 @@ export class VolleyballSim {
     h.vel.copy(playerRuntime.velocity);
     h.yaw = playerRuntime.yaw;
     playerRuntime.frozen = this.phase === "countdown" || (this.phase === "serve" && this.server === h);
-    playerRuntime.speedMultiplier = 1;
+    playerRuntime.speedMultiplier = this.abilityActive(h, "turbo") ? 1.45 : 1;
+    playerRuntime.staminaFree = this.abilityActive(h, "turbo");
   }
 
   // ---------------------------------------------------------------- ball physics
@@ -861,7 +873,7 @@ export class VolleyballSim {
 
   // ---------------------------------------------------------------- human
   private humanReach() {
-    let r = 1.15;
+    let r = 1.35;
     if (this.abilityActive(this.human, "magnet")) r = 2.0;
     if (this.time < this.diveReachUntil) r = Math.max(r, 1.7);
     return r;
@@ -1274,7 +1286,7 @@ export class VolleyballSim {
     const dz = Math.abs(b.pos.z - a.pos.z);
     const dy = b.pos.y - handsY;
     if (dz > reach || dy > (wall ? 0.9 : 0.35) || dy < -0.9) return;
-    if (!a.isHuman && Math.random() > this.skill.block) {
+    if (!a.isHuman && Math.random() > this.sk(a).block) {
       a.hitCooldown = 1; // missed the timing
       return;
     }
@@ -1591,7 +1603,7 @@ export class VolleyballSim {
     } else {
       const to = _v.copy(a.target).sub(a.pos).setY(0);
       const d = to.length();
-      const max = (d > 0.05 ? Math.min(this.skill.move * a.factors.speed, d * 4) : 0) * (this.phase === "point" ? 0.4 : 1);
+      const max = (d > 0.05 ? Math.min(this.sk(a).move * a.factors.speed, d * 4) : 0) * (this.phase === "point" ? 0.4 : 1);
       if (d > 1e-4) to.multiplyScalar(max / d);
       // Separation
       for (const o of this.athletes) {
@@ -1666,7 +1678,7 @@ export class VolleyballSim {
     }
 
     // Receiving an opponent's Thunder / Float ball: shank chance.
-    let shank = this.skill.shank;
+    let shank = this.sk(a).shank;
     if (b.special === "thunder") shank += 0.3;
     if (b.special === "float") shank += 0.25;
     if (b.lastTeam === opp && Math.random() < shank) {
@@ -1700,7 +1712,7 @@ export class VolleyballSim {
     const spot = this.solo(a.team)
       ? new THREE.Vector3(s * clamp(Math.abs(a.pos.x) - 1.5, 1.5, 6), 2.3, clamp(a.pos.z, -3, 3))
       : new THREE.Vector3(s * 1.5, 2.3, setter ? clamp(setter.home.z, -3, 3) : 0);
-    const e = this.skill.passError;
+    const e = this.sk(a).passError;
     spot.x += rand(-e, e) * 0.6;
     spot.z += rand(-e, e);
     this.touch(a, "pass", this.arcVelocity(b.pos, spot, Math.max(4, b.pos.y + 1.3)), { intended: setter });
@@ -1725,7 +1737,7 @@ export class VolleyballSim {
     if (!attacker && this.solo(a.team)) attacker = a;
     if (!attacker) return this.aiAttack(a);
     const perfect = attacker.isHuman && (this.abilityActive(h, "perfectset") || this.callUntil > this.time);
-    const e = perfect ? 0.1 : this.skill.passError * 0.5;
+    const e = perfect ? 0.1 : this.sk(a).passError * 0.5;
     const z = clamp(attacker.isHuman ? attacker.pos.z : attacker.pos.z, -3.6, 3.6);
     const spot = new THREE.Vector3(s * (attacker.isHuman ? clamp(Math.abs(attacker.pos.x) * 0.6, 0.8, 1.6) : 1.0), 2.7, z);
     spot.x += rand(-e, e) * 0.5;
@@ -1757,20 +1769,20 @@ export class VolleyballSim {
     const canSpike = a.airY > 0.2 && b.pos.y > this.netTop && Math.abs(b.pos.x) < 4;
     const hot = a.hotHand > 0;
     const blocker = canSpike && !hot ? this.raisedBlocker(opp, b.pos) : null;
-    if (blocker && Math.random() < this.skill.beatBlock) {
+    if (blocker && Math.random() < this.sk(a).beatBlock) {
       this.answerBlock(a, blocker);
       return;
     }
     if (canSpike) {
-      const err = hot ? 0 : this.skill.spikeError;
+      const err = hot ? 0 : this.sk(a).spikeError;
       if (Math.random() < err) {
         // Error: long or into the net.
         best.x += os * rand(1.5, 3);
         best.z += rand(-2, 2);
       }
-      let sp = rand(this.skill.spikeSpeed[0], this.skill.spikeSpeed[1]) * a.factors.shooting;
+      let sp = rand(this.sk(a).spikeSpeed[0], this.sk(a).spikeSpeed[1]) * a.factors.shooting;
       if (hot) sp *= 1.25;
-      const vel = Math.random() < this.skill.spikeError * 0.5 ? this.driveVelocity(b.pos, best, sp) : this.spikeVelocity(b.pos, best, sp);
+      const vel = Math.random() < this.sk(a).spikeError * 0.5 ? this.driveVelocity(b.pos, best, sp) : this.spikeVelocity(b.pos, best, sp);
       if (vel.y > 1.5) vel.y = 1.5;
       a.hotHand = 0;
       this.touch(a, "spike", vel, { special: hot ? "hot" : null });
@@ -1809,7 +1821,7 @@ export class VolleyballSim {
     } else {
       // Tool: hard at the outside hand so it deflects out.
       const t = new THREE.Vector3(os * rand(5, 7), BALL_R, clamp(blocker.pos.z - away * 0.35, -4.2, 4.2));
-      const sp = rand(this.skill.spikeSpeed[0], this.skill.spikeSpeed[1]) * a.factors.shooting;
+      const sp = rand(this.sk(a).spikeSpeed[0], this.sk(a).spikeSpeed[1]) * a.factors.shooting;
       const vel = this.spikeVelocity(b.pos, t, sp);
       if (vel.y > 1.5) vel.y = 1.5;
       this.touch(a, "spike", vel, { tool: true });
@@ -1820,7 +1832,7 @@ export class VolleyballSim {
     const b = this.ball;
     const os = this.side(this.other(a.team));
     const target = new THREE.Vector3(os * rand(3, 8.2), BALL_R, rand(-3.8, 3.8));
-    const error = Math.random() < this.skill.serveError;
+    const error = Math.random() < this.sk(a).serveError;
     if (error) {
       // Serve error: long or wide (rarely the net).
       if (Math.random() < 0.6) target.x = os * rand(9.5, 10.5);

@@ -36,6 +36,8 @@ export interface PlayerRuntimeState {
   timeImmune: boolean;
   /** Forced horizontal velocity: x/z = velocity, y = seconds remaining. */
   dash: THREE.Vector3;
+  /** Sprinting costs no stamina (Turbo). */
+  staminaFree: boolean;
 }
 
 export const playerRuntime: PlayerRuntimeState = {
@@ -58,6 +60,7 @@ export const playerRuntime: PlayerRuntimeState = {
   gravityScale: 1,
   timeImmune: false,
   dash: new THREE.Vector3(),
+  staminaFree: false,
 };
 
 const _fwd = new THREE.Vector3();

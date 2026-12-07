@@ -66,15 +66,15 @@ export interface AISkill {
 
 export const AI_SKILL: Record<Difficulty, AISkill> = {
   easy: {
-    reaction: 0.55, aimError: 0.12, passError: 1.1, speedFactor: 0.78, stealChance: 0.12,
+    reaction: 0.55, aimError: 0.05, passError: 0.45, speedFactor: 0.78, stealChance: 0.12,
     catchChance: 0.78, keeperReach: 0.95, keeperReaction: 0.32, keeperSave: 0.45, decisionInterval: 0.75,
   },
   normal: {
-    reaction: 0.35, aimError: 0.075, passError: 0.6, speedFactor: 0.9, stealChance: 0.2,
+    reaction: 0.35, aimError: 0.035, passError: 0.28, speedFactor: 0.9, stealChance: 0.2,
     catchChance: 0.88, keeperReach: 1.1, keeperReaction: 0.22, keeperSave: 0.6, decisionInterval: 0.5,
   },
   hard: {
-    reaction: 0.2, aimError: 0.045, passError: 0.3, speedFactor: 1.0, stealChance: 0.3,
+    reaction: 0.2, aimError: 0.024, passError: 0.15, speedFactor: 1.0, stealChance: 0.3,
     catchChance: 0.95, keeperReach: 1.25, keeperReaction: 0.14, keeperSave: 0.72, decisionInterval: 0.32,
   },
 };

@@ -5,6 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import { CameraEffects } from "@/game/core/CameraEffects";
 import * as THREE from "three";
+import { addProceduralHair, isProceduralHair } from "./proceduralHair";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { CharacterAnimationMap, CharacterDefinition } from "./characterTypes";
 
@@ -283,11 +284,11 @@ function kitMaterial(base: THREE.MeshStandardMaterial, mask: THREE.Texture, c: {
         .replace(
           "#include <normal_fragment_maps>",
           `vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
-  mapN.xy *= normalScale * (1.0 - 0.75 * kitAmt);
+  mapN.xy *= normalScale * (1.0 - kitAmt);
   normal = normalize( tbn * mapN );`,
         );
   };
-  m.customProgramCacheKey = () => "athlete-kit-2";
+  m.customProgramCacheKey = () => "athlete-kit-3";
   return m;
 }
 
@@ -433,13 +434,20 @@ function GLBAvatarInner({ character, pose, bib, castShadow = true, clipSource }:
       };
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(swap) : swap(mesh.material);
     });
-    if (a.glasses) {
+    const proc = (a.hair ?? []).filter(isProceduralHair);
+    if (a.glasses || proc.length) {
       let eyes: THREE.Mesh | undefined;
+      const headMeshes: THREE.Mesh[] = [];
       clone.traverse((o) => {
         const m = o as THREE.Mesh;
-        if (m.isMesh && spec.eyeMaterial && (m.material as THREE.Material).name === spec.eyeMaterial) eyes = m;
+        if (!m.isMesh) return;
+        const name = (m.material as THREE.Material).name;
+        if (spec.eyeMaterial && name === spec.eyeMaterial) eyes = m;
+        if ((spec.kit && name === spec.kit.material) || m.name === "Hair_Buzzed") headMeshes.push(m);
       });
-      addGlasses(clone, eyes, spec.headBone ? clone.getObjectByName(spec.headBone) : undefined);
+      const head = spec.headBone ? clone.getObjectByName(spec.headBone) : undefined;
+      if (proc.length) addProceduralHair(gltf.scene, clone, proc, a.hairColor ?? "#3a2a1e", eyes, head, headMeshes);
+      if (a.glasses) addGlasses(clone, eyes, head);
     }
     return clone;
   }, [gltf.scene, spec, primary, a.secondaryColor, hairKey, a.hairColor, a.skin, a.eyeColor, a.glasses, a.shoeColor, castShadow]);

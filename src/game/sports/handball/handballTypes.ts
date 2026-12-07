@@ -80,6 +80,10 @@ export interface FlightInfo {
   special?: FlightSpecial | null;
   /** Multiplier on the Magnus effect (Banana Curve). */
   magnusBoost?: number;
+  /** Banana Curve: the z the shot was aimed at on the goal line; the sim bends it back there. */
+  curveAimZ?: number;
+  /** Goal-line x the curve aims at. */
+  curveUntilX?: number;
 }
 
 export type SimEvent =

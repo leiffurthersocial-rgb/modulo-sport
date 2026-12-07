@@ -133,7 +133,7 @@ function attackWithBall(sim: HandballSim, a: Athlete, dt: number, decide: boolea
       if (shotBlocked(sim, a, g)) p *= 0.45;
       // Share the ball: an open human teammate makes AI mates shoot less.
       p *= 1 - Math.min(0.6, feedHuman * 0.35);
-      if (a.holdTime > 3.2 || Math.random() < p) {
+      if ((a.holdTime > 3.2 && distGoal < range + 2.5) || Math.random() < p) {
         aiShoot(sim, a, false);
         return;
       }
@@ -150,7 +150,8 @@ function attackWithBall(sim: HandballSim, a: Athlete, dt: number, decide: boolea
         mate.ai.state = "receive";
         return;
       }
-      if (a.holdTime > 3.2) {
+      // Out of options: shoot only from a sensible range, otherwise keep driving.
+      if (a.holdTime > 3.2 && distGoal < range + 2.5) {
         aiShoot(sim, a, false);
         return;
       }
@@ -183,7 +184,7 @@ export function aiShoot(sim: HandballSim, a: Athlete, penalty: boolean) {
   if (keeper && Math.random() < 0.7) side = keeper.pos.z > 0 ? -1 : 1;
   const release = sim.holdPoint(a, new THREE.Vector3());
   release.y += 0.4;
-  const target = new THREE.Vector3(g.x + g.dir * 0.3, rand(0.25, gh - 0.25), side * rand(0.35, 0.92) * (gw - 0.12));
+  const target = new THREE.Vector3(g.x + g.dir * 0.3, rand(0.35, gh - 0.4), side * rand(0.3, 0.78) * (gw - 0.12));
   const dist = release.distanceTo(target);
   const err = sim.skill.aimError * dist * (penalty ? 0.8 : 1) * sim.abilities.aiAimFactor(a);
   target.y += rand(-err, err);

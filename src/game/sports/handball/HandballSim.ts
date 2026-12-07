@@ -347,21 +347,24 @@ export class HandballSim {
     let onTarget = false;
     let special: FlightSpecial | null = null;
     let magnusBoost = 1;
+    let curveAimZ: number | undefined;
+    let curveUntilX: number | undefined;
     if (kind === "shot") {
-      const s = spin ?? new THREE.Vector3(-velocity.z, 0, velocity.x).normalize().multiplyScalar(-velocity.length() * 0.6);
-      const mod = this.abilities.modifyShot(a, from, velocity, s);
-      special = mod.special;
-      magnusBoost = mod.magnusBoost;
-      spin = s;
-    } else if (extra) {
-      special = extra.special;
-      magnusBoost = extra.magnusBoost ?? 1;
-    }
-    if (kind === "shot") {
+      // On target is judged on the aimed line (a curve leaves wide on purpose).
       const goal = this.targetGoal(a.team);
       defendingTeam = goal.team;
       const c = crossingAtPlane(from, velocity, goal.x);
       onTarget = !!c && Math.abs(c.z) < this.geo.goalWidth / 2 - 0.05 && c.y > 0 && c.y < this.cfg.rules.goal.height - 0.05;
+      const s = spin ?? new THREE.Vector3(-velocity.z, 0, velocity.x).normalize().multiplyScalar(-velocity.length() * 0.6);
+      const mod = this.abilities.modifyShot(a, from, velocity, s);
+      special = mod.special;
+      magnusBoost = mod.magnusBoost;
+      curveAimZ = mod.curveAimZ;
+      if (curveAimZ !== undefined) curveUntilX = goal.x;
+      spin = s;
+    } else if (extra) {
+      special = extra.special;
+      magnusBoost = extra.magnusBoost ?? 1;
     }
     b.flight = {
       id: this.flightCounter,
@@ -375,6 +378,8 @@ export class HandballSim {
       startedAt: this.time,
       special,
       magnusBoost,
+      curveAimZ,
+      curveUntilX,
     };
     if (body) {
       body.setTranslation({ x: from.x, y: from.y, z: from.z }, true);
@@ -459,7 +464,7 @@ export class HandballSim {
     for (const a of this.athletes) {
       a.catchCooldown = Math.max(0, a.catchCooldown - dt);
       a.pose.actionTime += dt;
-      if ((a.pose.action === "throw" && a.pose.actionTime > 0.5) || (a.pose.action === "catch" && a.pose.actionTime > 0.35) || (a.pose.action === "jump" && a.pose.actionTime > 0.6) || (a.pose.action === "stagger" && a.pose.actionTime > 0.8)) {
+      if ((a.pose.action === "throw" && a.pose.actionTime > 0.5) || (a.pose.action === "catch" && a.pose.actionTime > 0.35) || (a.pose.action === "jump" && a.pose.actionTime > 0.6) || (a.pose.action === "stagger" && a.pose.actionTime > 0.8) || (a.pose.action === "celebrate" && this.phase !== "goal" && a.pose.actionTime > 0.3)) {
         a.pose.action = "idle";
       }
     }
@@ -760,6 +765,16 @@ export class HandballSim {
     if (m > 0 && b.vel.lengthSq() > 4) {
       const f = _v2.set(w.y * v.z - w.z * v.y, w.z * v.x - w.x * v.z, w.x * v.y - w.y * v.x).multiplyScalar(m * dt);
       body.applyImpulse({ x: f.x, y: f.y, z: f.z }, true);
+    }
+    // Banana Curve: bend the shot back onto its aim point until it reaches the goal line.
+    const fl = b.flight;
+    if (fl?.curveAimZ !== undefined && fl.curveUntilX !== undefined && fl.kind === "shot" && Math.abs(v.x) > 1) {
+      const tau = (fl.curveUntilX - b.pos.x) / v.x; // time left to the goal line
+      if (tau > 0.03) {
+        // Constant sideways pull that lands the ball on the aimed z: z + vz·τ + ½aτ² = aim.
+        const acc = clamp((2 * (fl.curveAimZ - (b.pos.z + v.z * tau))) / (tau * tau), -70, 70);
+        body.applyImpulse({ x: 0, y: 0, z: acc * body.mass() * dt }, true);
+      }
     }
 
     // Safety: ball escaped the hall somehow.
