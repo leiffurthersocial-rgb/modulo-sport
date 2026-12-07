@@ -6,7 +6,7 @@ import { useGLTF } from "@react-three/drei";
 import { CameraEffects } from "@/game/core/CameraEffects";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import type { CharacterDefinition } from "./characterTypes";
+import type { CharacterAnimationMap, CharacterDefinition } from "./characterTypes";
 
 /**
  * Avatar for any character. Without a custom model it renders a neutral,
@@ -14,7 +14,7 @@ import type { CharacterDefinition } from "./characterTypes";
  * character's configured colours; with `model.url` it loads the GLB and maps
  * its animation clips. Both are driven by the same `AvatarPose` object.
  */
-export type AvatarAction = "idle" | "run" | "throw" | "catch" | "celebrate" | "keeper" | "jump" | "stagger";
+export type AvatarAction = "idle" | "run" | "throw" | "catch" | "celebrate" | "keeper" | "jump" | "stagger" | "spike" | "set" | "bump" | "block";
 
 export interface AvatarPose {
   speed: number; // m/s
@@ -109,7 +109,8 @@ function Mannequin({ character, pose, bib, castShadow = true }: AvatarProps) {
     let elbowL = 0.3 + run * 0.9;
     let elbowR = 0.3 + run * 0.9;
     const t = p.actionTime;
-    switch (p.action) {
+    const action = p.action === "spike" ? "throw" : p.action === "bump" ? "catch" : p.action === "set" || p.action === "block" ? "jump" : p.action;
+    switch (action) {
       case "throw": {
         const k = t < 0.18 ? t / 0.18 : Math.max(0, 1 - (t - 0.18) / 0.3);
         armR = THREE.MathUtils.lerp(armR, t < 0.18 ? -2.7 : 0.9, k);
@@ -216,7 +217,79 @@ function Mannequin({ character, pose, bib, castShadow = true }: AvatarProps) {
 }
 
 // ---------------------------------------------------------------- GLB support
-const ONE_SHOT = new Set(["throw", "catch", "jump", "stagger"]);
+const ONE_SHOT = new Set<AvatarAction>(["throw", "catch", "jump", "stagger", "spike", "set", "bump", "block"]);
+const FALLBACK: Partial<Record<AvatarAction, keyof CharacterAnimationMap>> = { spike: "throw", set: "catch", bump: "catch", block: "jump" };
+
+/** Clips of a shared animation GLB, with hips translation rescaled to the body (cached per body). */
+const clipCache = new Map<string, THREE.AnimationClip[]>();
+function bodyClips(key: string, clips: THREE.AnimationClip[], hipsScale: number) {
+  let out = clipCache.get(key);
+  if (!out) {
+    out = clips.map((c) => {
+      const clip = c.clone();
+      for (const t of clip.tracks) {
+        if (t.name.endsWith(".position") && hipsScale !== 1) for (let i = 0; i < t.values.length; i++) t.values[i] *= hipsScale;
+      }
+      return clip;
+    });
+    clipCache.set(key, out);
+  }
+  return out;
+}
+
+const kitMasks = new Map<string, THREE.Texture>();
+function kitMask(url: string) {
+  let t = kitMasks.get(url);
+  if (!t) {
+    t = new THREE.TextureLoader().load(url);
+    t.flipY = false; // glTF UV convention
+    t.colorSpace = THREE.NoColorSpace;
+    kitMasks.set(url, t);
+  }
+  return t;
+}
+
+/**
+ * Paints the sports kit over the body texture: shirt, shorts, socks and shoes
+ * from a mask, plus a skin-tone multiplier on the rest. Fabric areas get a
+ * flattened normal map so the kit doesn't show the body's muscle detail.
+ */
+function kitMaterial(base: THREE.MeshStandardMaterial, mask: THREE.Texture, c: { shirt: string; shorts: string; shoe: string; skin: number }) {
+  const m = base.clone();
+  const uniforms = {
+    kitMap: { value: mask },
+    kitShirt: { value: new THREE.Color(c.shirt) },
+    kitShorts: { value: new THREE.Color(c.shorts) },
+    kitShoe: { value: new THREE.Color(c.shoe) },
+    kitSock: { value: new THREE.Color("#ecebe6") },
+    kitSkin: { value: c.skin },
+  };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uniforms);
+    sh.fragmentShader =
+      "uniform sampler2D kitMap;\nuniform vec3 kitShirt, kitShorts, kitShoe, kitSock;\nuniform float kitSkin;\n" +
+      sh.fragmentShader
+        .replace(
+          "#include <map_fragment>",
+          `#include <map_fragment>
+  vec3 kk = texture2D(kitMap, vMapUv).rgb;
+  float kitAmt = clamp(kk.r + kk.g + kk.b * 2.0, 0.0, 1.0);
+  diffuseColor.rgb *= mix(kitSkin, 1.0, kitAmt);
+  diffuseColor.rgb = mix(diffuseColor.rgb, kitShirt, kk.r);
+  diffuseColor.rgb = mix(diffuseColor.rgb, kitShorts, kk.g);
+  diffuseColor.rgb = mix(diffuseColor.rgb, kitSock, clamp(kk.b * 2.0, 0.0, 1.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, kitShoe, clamp(kk.b * 2.0 - 1.0, 0.0, 1.0));`,
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
+  mapN.xy *= normalScale * (1.0 - 0.75 * kitAmt);
+  normal = normalize( tbn * mapN );`,
+        );
+  };
+  m.customProgramCacheKey = () => "athlete-kit-1";
+  return m;
+}
 
 /**
  * Skinned GLB avatar. Each instance gets its own skeleton (SkeletonUtils.clone)
@@ -224,33 +297,56 @@ const ONE_SHOT = new Set(["throw", "catch", "jump", "stagger"]);
  * Locomotion clips are blended walk → run → sprint with playback rate matched
  * to ground speed so feet don't slide.
  */
-function GLBAvatar({ character, pose, bib, castShadow = true }: AvatarProps) {
+function GLBAvatar(props: AvatarProps) {
+  const spec = props.character.model!;
+  if (spec.animationsUrl) return <GLBAvatarWithClips {...props} animationsUrl={spec.animationsUrl} />;
+  return <GLBAvatarInner {...props} clipSource={null} />;
+}
+
+function GLBAvatarWithClips(props: AvatarProps & { animationsUrl: string }) {
+  const anims = useGLTF(props.animationsUrl);
+  return <GLBAvatarInner {...props} clipSource={anims.animations} />;
+}
+
+function GLBAvatarInner({ character, pose, bib, castShadow = true, clipSource }: AvatarProps & { clipSource: THREE.AnimationClip[] | null }) {
   const spec = character.model!;
   const gltf = useGLTF(spec.url);
   const tiltGroup = useRef<THREE.Group>(null);
   const a = character.appearance;
   const primary = bib ?? a.primaryColor;
+  const hairKey = a.hair?.join("+");
 
   const scene = useMemo(() => {
     const clone = cloneSkinned(gltf.scene);
     const prim = new Set(spec.tint?.primary ?? []);
     const sec = new Set(spec.tint?.secondary ?? []);
+    const hairMats = new Set(spec.hairMaterials ?? []);
+    const variants = new Set(spec.variants ?? []);
     const cache = new Map<THREE.Material, THREE.Material>();
     clone.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
+      if (variants.has(mesh.name)) mesh.visible = !!a.hair?.includes(mesh.name);
       mesh.castShadow = castShadow;
       mesh.receiveShadow = false;
       mesh.frustumCulled = false; // skinned bounds don't follow animation
       const swap = (m: THREE.Material) => {
         let c = cache.get(m);
         if (!c) {
-          c = m.clone();
-          const std = c as THREE.MeshStandardMaterial;
-          if (prim.has(m.name) && std.color) std.color.set(primary);
-          else if (sec.has(m.name) && std.color) std.color.set(a.secondaryColor);
-          std.roughness = 0.7;
-          std.metalness = 0;
+          const std = m as THREE.MeshStandardMaterial;
+          if (spec.kit && m.name === spec.kit.material) {
+            c = kitMaterial(std, kitMask(spec.kit.mask), { shirt: primary, shorts: a.secondaryColor, shoe: a.shoeColor ?? "#2b3038", skin: a.skinTone ?? 1 });
+          } else {
+            c = m.clone();
+            const cs = c as THREE.MeshStandardMaterial;
+            if (prim.has(m.name) && cs.color) cs.color.set(primary);
+            else if (sec.has(m.name) && cs.color) cs.color.set(a.secondaryColor);
+            else if (hairMats.has(m.name) && cs.color && a.hairColor) cs.color.set(a.hairColor);
+            if (!hairMats.has(m.name) && !spec.kit) {
+              cs.roughness = 0.7;
+              cs.metalness = 0;
+            }
+          }
           cache.set(m, c);
         }
         return c;
@@ -258,7 +354,7 @@ function GLBAvatar({ character, pose, bib, castShadow = true }: AvatarProps) {
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(swap) : swap(mesh.material);
     });
     return clone;
-  }, [gltf.scene, spec.tint, primary, a.secondaryColor, castShadow]);
+  }, [gltf.scene, spec, primary, a.secondaryColor, hairKey, a.hairColor, a.skinTone, a.shoeColor, castShadow]);
 
   useEffect(
     () => () => {
@@ -275,12 +371,14 @@ function GLBAvatar({ character, pose, bib, castShadow = true }: AvatarProps) {
   // slow-motion and pause freeze the bodies too.
   const mixer = useMemo(() => new THREE.AnimationMixer(scene), [scene]);
   const actions = useMemo(() => {
+    const src = clipSource ? bodyClips(`${spec.url}|${spec.animationsUrl}|${spec.hipsScale ?? 1}`, clipSource, spec.hipsScale ?? 1) : gltf.animations;
     const out: Record<string, THREE.AnimationAction> = {};
-    for (const c of gltf.animations) out[c.name] = mixer.clipAction(c);
+    for (const c of src) out[c.name] = mixer.clipAction(c);
     return out;
-  }, [gltf.animations, mixer]);
+  }, [clipSource, gltf.animations, mixer, spec.url, spec.animationsUrl, spec.hipsScale]);
   useEffect(() => () => void mixer.stopAllAction(), [mixer]);
   const current = useRef<string | null>(null);
+  const currentAction = useRef<AvatarAction | null>(null);
   const tilt = useRef(0);
 
   const heightScale = spec.nativeHeight ? a.height / spec.nativeHeight : 1;
@@ -293,6 +391,7 @@ function GLBAvatar({ character, pose, bib, castShadow = true }: AvatarProps) {
     const map = spec.animations ?? {};
     const sp = p.speed;
     let clip: string | undefined;
+    let key: keyof CharacterAnimationMap | undefined;
     let rate = 1;
     const locomotion = p.action === "run" || p.action === "idle";
     if (locomotion) {
@@ -310,22 +409,30 @@ function GLBAvatar({ character, pose, bib, castShadow = true }: AvatarProps) {
       } else clip = map.idle;
       rate = THREE.MathUtils.clamp(rate, 0.55, 1.9);
     } else {
-      clip = map[p.action === "keeper" ? "keeperReady" : p.action] ?? map.idle;
+      let k: keyof CharacterAnimationMap = p.action === "keeper" ? "keeperReady" : (p.action as keyof CharacterAnimationMap);
+      const fb = FALLBACK[p.action];
+      if (!map[k] && fb) k = fb;
+      key = k;
+      clip = map[k] ?? map.idle;
     }
 
     if (clip && actions[clip]) {
       const act = actions[clip]!;
-      if (clip !== current.current) {
-        const prev = current.current ? actions[current.current] : null;
+      // Restart one-shots when a new action reuses the same clip (e.g. set → block).
+      const restart = clip !== current.current || (ONE_SHOT.has(p.action) && p.action !== currentAction.current);
+      if (restart) {
+        const prev = current.current && current.current !== clip ? actions[current.current] : null;
         const oneShot = ONE_SHOT.has(p.action);
         act.reset();
         act.enabled = true;
         act.setLoop(oneShot ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
         act.clampWhenFinished = oneShot;
+        if (oneShot && key && spec.clipStart?.[key]) act.time = spec.clipStart[key]!;
         if (prev) act.crossFadeFrom(prev, oneShot ? 0.08 : 0.2, false);
         act.play();
         current.current = clip;
       }
+      currentAction.current = p.action;
       act.timeScale = locomotion ? rate : 1;
     }
     mixer.update(Math.min(dt, 0.1) * CameraEffects.timeScale);

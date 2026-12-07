@@ -765,7 +765,9 @@ export class VolleyballSim {
       const pose = kind === "block" ? "block" : kind === "spike" || kind === "serve" ? "spike" : overhead ? (kind === "attack" ? "spike" : "set") : "bump";
       handsPlay(pose, pose === "bump" ? 0.3 : 0.34);
     }
-    a.pose.action = kind === "spike" || kind === "serve" || kind === "attack" ? "throw" : "catch";
+    const overheadBody = b.pos.y > a.pos.y + a.airY + 1.55;
+    a.pose.action =
+      kind === "spike" || kind === "serve" || kind === "attack" ? "spike" : kind === "block" ? "block" : kind === "set" || overheadBody ? "set" : "bump";
     a.pose.actionTime = 0;
     const power = vel.length();
     AudioManager.play(kind === "spike" ? "impact" : "catch", clamp(power / 18, 0.3, 1), b.pos);
@@ -1601,7 +1603,9 @@ export class VolleyballSim {
     const faceYaw = yawTowards(a.pos, this.ball.pos);
     a.yaw += angleDiff(faceYaw, a.yaw) * Math.min(1, dt * 8);
     a.pose.speed = a.airY > 0 ? 0 : speed;
-    if ((a.pose.action === "throw" || a.pose.action === "catch") && a.pose.actionTime > 0.5) a.pose.action = "idle";
+    const shot = a.pose.action;
+    if ((shot === "throw" || shot === "catch" || shot === "spike" || shot === "set" || shot === "bump") && a.pose.actionTime > 0.55) a.pose.action = "idle";
+    if (shot === "block" && a.airY === 0 && a.pose.actionTime > 0.3) a.pose.action = "idle";
     if (a.pose.action === "jump" && a.airY === 0 && a.pose.actionTime > 0.3) a.pose.action = "idle";
     if (a.pose.action === "celebrate" && this.phase !== "point") a.pose.action = "idle";
     a.pose.actionTime += dt;

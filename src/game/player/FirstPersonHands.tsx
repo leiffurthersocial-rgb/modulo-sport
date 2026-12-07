@@ -131,7 +131,7 @@ export function FirstPersonHands() {
     () => ({
       sleeve: new THREE.MeshStandardMaterial({ color: fpHands.sleeve, roughness: 0.6 }),
       joint: new THREE.MeshStandardMaterial({ color: "#2b2f35", roughness: 0.45, metalness: 0.2 }),
-      skin: new THREE.MeshStandardMaterial({ color: "#d6cfc3", roughness: 0.55 }),
+      skin: new THREE.MeshStandardMaterial({ color: fpHands.skin, roughness: 0.55 }),
     }),
     [],
   );
@@ -171,6 +171,7 @@ export function FirstPersonHands() {
     if (!visible) return;
     const dt = Math.min(rawDt, 0.05);
     if (mats.sleeve.color.getHexString() !== fpHands.sleeve.slice(1)) mats.sleeve.color.set(fpHands.sleeve);
+    if (mats.skin.color.getHexString() !== fpHands.skin.slice(1)) mats.skin.color.set(fpHands.skin);
     // Ability glow: hands light up in the ability colour while it is armed / active.
     const pulse = fpHands.glow > 0 ? fpHands.glow * (0.55 + Math.sin(performance.now() / 110) * 0.25) : 0;
     mats.skin.emissive.set(fpHands.glowColor);

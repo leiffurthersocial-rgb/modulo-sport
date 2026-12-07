@@ -100,7 +100,7 @@ src/
     core/               input, audio, camera effects, quality presets, physics groups
     environment/        gym builder (merged geometry + colliders), markings, features
     player/             first-person controller
-    characters/         character registry and avatars (GLB or fallback mannequin)
+    characters/         character registry, avatars (GLB + kit shader, or fallback mannequin)
     sports/
       registry/         sport registry; each sport is a self-contained module
       handball/         rules, simulation, AI, modes, ball, goals
@@ -115,7 +115,19 @@ Game logic (simulation, AI, rules) lives in plain TypeScript classes outside Rea
 ## Customising
 
 - **Gym:** edit `src/data/environment/gym.default.ts` (dimensions, walls, doors, windows, equipment, materials, lighting, court-line layers). Add `models` entries to replace any greybox part with your own GLB.
-- **Characters:** edit `src/data/characters/roster.ts`. Each slot has a name, description, colours, height, build and attributes (50 = neutral). Give a slot its own `model` (GLB in `public/assets/models/characters/`) and map its animation clip names to switch from the shared mannequin.
+- **Characters:** edit `src/data/characters/roster.ts`. Each slot has a name, description, colours, height, build, hair (`Hair_SimpleParted`, `Hair_Buzzed`, `Hair_Beard`, combinable), hair colour, skin tone, shoe colour and attributes (50 = neutral). All slots share one neutral athlete body (Quaternius Universal Base Characters, CC0) wearing a team-coloured kit, animated with Universal Animation Library 1 + 2 clips. Give a slot its own `model` (GLB in `public/assets/models/characters/`) and map its clip names to replace it.
+
+### Rebuilding the athlete assets
+
+`tools/build-athletes.mjs` turns the sources in `assets-src/quaternius-ubc`, `quaternius-ual` and `quaternius-ual2` into `athlete_m.glb` (body + hair variants), `athlete_m_kit.png` (the kit mask, generated from the body's rest pose) and `athlete_anims.glb` (the selected clips). Edit the clip list in the script to add animations.
+
+```bash
+npm i --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions meshoptimizer sharp
+```
+
+```bash
+node tools/build-athletes.mjs
+```
 - **Sports:** a new sport is a folder in `src/game/sports/` exporting a `SportDefinition`, registered in `registry/sportRegistry.ts`.
 
 ### Optimising a new GLB

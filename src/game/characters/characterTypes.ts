@@ -24,6 +24,14 @@ export interface CharacterAnimationMap {
   celebrate?: string;
   keeperReady?: string;
   stagger?: string;
+  /** Volleyball: overhead attack / serve. Falls back to `throw`. */
+  spike?: string;
+  /** Volleyball: overhead set. Falls back to `catch`. */
+  set?: string;
+  /** Volleyball: forearm pass. Falls back to `catch`. */
+  bump?: string;
+  /** Volleyball: block at the net. Falls back to `jump`. */
+  block?: string;
 }
 
 export interface CharacterModelSpec {
@@ -41,8 +49,20 @@ export interface CharacterModelSpec {
   walkClipSpeed?: number;
   runClipSpeed?: number;
   sprintClipSpeed?: number;
-  /** Clip names inside the GLB mapped to game actions. */
+  /** Clip names mapped to game actions. */
   animations?: CharacterAnimationMap;
+  /** Seconds to skip into a one-shot clip so its key moment lines up with the game event. */
+  clipStart?: Partial<Record<keyof CharacterAnimationMap, number>>;
+  /** Separate GLB holding the clips (shared by several bodies on the same rig). */
+  animationsUrl?: string;
+  /** Hip-height ratio body / animation rig: scales the hips translation keys. */
+  hipsScale?: number;
+  /** Optional meshes (hairstyles, beard…); only those listed in `appearance.hair` are shown. */
+  variants?: string[];
+  /** Painted-on sports kit: a mask (R shirt, G shorts, B 0.5 socks / 1 shoes) over `material`. */
+  kit?: { material: string; mask: string };
+  /** Material names tinted with `appearance.hairColor`. */
+  hairMaterials?: string[];
 }
 
 export interface CharacterAppearance {
@@ -53,6 +73,12 @@ export interface CharacterAppearance {
   /** Body height in metres (affects mannequin scale and eye height). */
   height: number;
   build: "slim" | "regular" | "broad";
+  /** Which optional meshes (hairstyle, beard) of the model to show. */
+  hair?: string[];
+  hairColor?: string;
+  /** Skin brightness multiplier: 1 = model default, lower = darker. */
+  skinTone?: number;
+  shoeColor?: string;
 }
 
 export interface CharacterDefinition {

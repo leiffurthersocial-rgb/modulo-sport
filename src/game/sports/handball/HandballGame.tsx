@@ -16,6 +16,7 @@ import { rulesForPreset } from "./handballRules";
 import type { HandballModeId, TrainingState } from "./handballModes";
 import { playerRuntime } from "@/game/player/playerRuntime";
 import { fpHands, handsReset } from "@/game/player/fpHands";
+import { skinColorOf } from "@/game/characters/skin";
 import { getMatch } from "@/stores/matchStore";
 import { GoalAreaZone } from "./GoalAreaZone";
 import { ABILITY_ORDER, AbilityState, HANDBALL_ABILITIES } from "./handballAbilities";
@@ -130,6 +131,7 @@ export function HandballGame() {
   useEffect(() => {
     handsReset();
     fpHands.sleeve = TEAM_COLORS[sim.human.team];
+    fpHands.skin = skinColorOf(sim.human.character);
     return () => handsReset();
   }, [sim]);
 

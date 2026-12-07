@@ -34,6 +34,8 @@ export const fpHands = {
   gripHand: "right" as "right" | "left",
   /** Team colour for the sleeves. */
   sleeve: "#c6ff3d",
+  /** Skin colour of the controlled character. */
+  skin: "#d6cfc3",
   /** Ability glow on the hands (0–1) and its colour. */
   glow: 0,
   glowColor: "#ffffff",

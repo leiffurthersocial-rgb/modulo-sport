@@ -16,7 +16,8 @@ import { AudioManager } from "@/game/core/audio/AudioManager";
 import { Groups } from "@/game/core/physicsGroups";
 import { PlayerController } from "@/game/player/PlayerController";
 import { playerRuntime } from "@/game/player/playerRuntime";
-import { handsReset } from "@/game/player/fpHands";
+import { fpHands, handsReset } from "@/game/player/fpHands";
+import { skinColorOf } from "@/game/characters/skin";
 import { CharacterRegistry, attributeFactors } from "@/game/characters/CharacterRegistry";
 import { CharacterAvatar, type AvatarPose } from "@/game/characters/CharacterAvatar";
 import { DebugRegistry, type DebugCommand } from "@/game/core/debug/DebugRegistry";
@@ -114,6 +115,7 @@ export function VolleyballGame() {
 
   useEffect(() => {
     handsReset();
+    fpHands.skin = skinColorOf(sim.human.character);
     return () => handsReset();
   }, [sim]);
 

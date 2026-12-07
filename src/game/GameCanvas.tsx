@@ -21,7 +21,7 @@ import { useGLTF } from "@react-three/drei";
 import { roster } from "@/data/characters/roster";
 
 // Start downloading character models during boot so the first match never pops in.
-for (const url of new Set(roster.flatMap((c) => (c.model ? [c.model.url] : [])))) useGLTF.preload(url);
+for (const url of new Set(roster.flatMap((c) => (c.model ? [c.model.url, ...(c.model.animationsUrl ? [c.model.animationsUrl] : [])] : [])))) useGLTF.preload(url);
 
 /**
  * Single persistent WebGL canvas. The gym stays loaded across menus and
