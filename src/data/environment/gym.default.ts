@@ -91,10 +91,9 @@ export const defaultGym: GymConfig = {
       },
     },
     wall: {
-      color: "#dfe1df",
+      color: "#e3e5e2",
       roughness: 0.92,
       textures: {
-        map: "/assets/textures/wall/plaster_diff.jpg",
         normalMap: "/assets/textures/wall/plaster_nor.jpg",
         tileSize: 3,
         normalScale: 0.5,

@@ -191,7 +191,7 @@ function Mannequin({ character, pose, bib, castShadow = true }: AvatarProps) {
         <group ref={torso} position={[0, 0.95, 0]}>
           {part(capsule, shorts, [0.15 * w, 0.06, 0.1 * w], [0, 0.02, 0])}
           {part(capsule, shirt, [0.165 * w, 0.2, 0.11 * w], [0, 0.27, 0])}
-          {bibMat && part(box, bibMat, [0.35 * w, 0.42, 0.25 * w], [0, 0.27, 0])}
+          {bibMat && part(capsule, bibMat, [0.172 * w, 0.17, 0.118 * w], [0, 0.3, 0])}
           {part(capsule, skin, [0.05, 0.04, 0.05], [0, 0.55, 0])}
           {part(sphere, skin, [0.105, 0.125, 0.115], [0, 0.69, 0])}
           {/* Visor-like face plate so facing direction is readable */}

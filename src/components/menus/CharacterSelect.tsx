@@ -1,0 +1,68 @@
+"use client";
+
+import { useApp } from "@/stores/appStore";
+import { CharacterRegistry } from "@/game/characters/CharacterRegistry";
+import type { CharacterAttributes } from "@/game/characters/characterTypes";
+import { Button, ScreenShell, click, cx } from "../ui/primitives";
+
+const ATTRS: Array<keyof CharacterAttributes> = ["speed", "shooting", "passing", "jumping", "stamina", "agility"];
+
+export function CharacterSelect() {
+  const go = useApp((s) => s.go);
+  const id = useApp((s) => s.selectedCharacterId);
+  const select = useApp((s) => s.selectCharacter);
+  const c = CharacterRegistry.get(id);
+  return (
+    <ScreenShell
+      kicker="Who are you today?"
+      title="Character Select"
+      onBack={() => go("menu")}
+      wide
+      actions={
+        <Button variant="primary" sound="confirm" onClick={() => go("menu")}>
+          Confirm
+        </Button>
+      }
+    >
+      <div className="flex h-full flex-col justify-between gap-4 md:flex-row">
+        <div className="scroll-thin grid max-h-full grid-cols-4 content-start gap-2 overflow-y-auto md:w-80 md:grid-cols-2">
+          {CharacterRegistry.all().map((ch) => (
+            <button
+              key={ch.id}
+              onClick={() => {
+                click("select");
+                select(ch.id);
+              }}
+              className={cx("glass flex items-center gap-3 rounded-2xl p-3 text-left transition", ch.id === id && "border-accent")}
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl font-display font-bold text-ink" style={{ background: ch.appearance.primaryColor }}>
+                {ch.jerseyNumber}
+              </span>
+              <span className="hidden truncate text-sm font-semibold sm:block">{ch.name}</span>
+            </button>
+          ))}
+        </div>
+        <div className="glass w-full self-end rounded-3xl p-6 md:w-80">
+          <div className="flex items-center gap-3">
+            <span className="h-3 w-3 rounded-full" style={{ background: c.appearance.primaryColor }} />
+            <span className="font-display text-2xl font-bold">{c.name}</span>
+            <span className="ml-auto font-display text-2xl text-mist">#{c.jerseyNumber}</span>
+          </div>
+          <p className="mt-2 text-sm text-chalk/70">{c.description}</p>
+          <div className="mt-4 space-y-2">
+            {ATTRS.map((a) => (
+              <div key={a} className="flex items-center gap-3 text-xs">
+                <span className="w-16 capitalize text-mist">{a}</span>
+                <div className="h-1.5 flex-1 rounded-full bg-white/10">
+                  <div className="h-full rounded-full bg-accent" style={{ width: `${c.attributes[a]}%` }} />
+                </div>
+                <span className="tabular w-6 text-right">{c.attributes[a]}</span>
+              </div>
+            ))}
+          </div>
+          {c.placeholder && <div className="mt-4 rounded-xl bg-white/5 p-3 text-xs text-mist">Placeholder slot — name, look and attributes will be set from your real classmates.</div>}
+        </div>
+      </div>
+    </ScreenShell>
+  );
+}

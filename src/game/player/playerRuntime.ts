@@ -70,8 +70,8 @@ export function handPosition(out = new THREE.Vector3(), raise = 0) {
   eyePosition(out);
   lookDirection(_fwd);
   _right.set(Math.cos(playerRuntime.yaw), 0, -Math.sin(playerRuntime.yaw));
-  out.addScaledVector(_fwd, 0.48);
-  out.addScaledVector(_right, 0.24 - raise * 0.08);
-  out.y -= 0.3 - raise * 0.32;
+  out.addScaledVector(_fwd, 0.62);
+  out.addScaledVector(_right, 0.27 - raise * 0.1);
+  out.y -= 0.36 - raise * 0.36;
   return out;
 }

@@ -16,7 +16,7 @@ export function CourtMarkings({ gym, highlight }: { gym: GymConfig; highlight?: 
         const sport = SportRegistry.get(m.sportId);
         if (!sport) return null;
         const geometry = buildMarkingGeometry(sport.court(hall), m.lineWidth);
-        const dim = highlight && highlight !== m.sportId;
+        const dim = !!highlight && highlight !== m.sportId;
         const material = new THREE.MeshStandardMaterial({
           color: m.color,
           roughness: 0.45,

@@ -33,7 +33,7 @@ export function GameCanvas() {
     <Canvas
       key={`${profile.antialias}`}
       className="!fixed inset-0"
-      shadows={shadows > 0 ? { type: THREE.PCFSoftShadowMap } : false}
+      shadows={shadows > 0 ? { type: THREE.PCFShadowMap } : false}
       dpr={profile.dpr}
       gl={{ antialias: profile.antialias, powerPreference: "high-performance", stencil: false }}
       camera={{ fov: 70, near: 0.05, far: 120, position: [0, 3, 10] }}
@@ -60,7 +60,8 @@ export function GameCanvas() {
 function ScreenContent() {
   const screen = useApp((s) => s.screen);
   const sessionKey = useApp((s) => s.sessionKey);
-  const inGame = screen === "game" || screen === "loading" || screen === "results";
+  const settingsReturn = useApp((s) => s.settingsReturn);
+  const inGame = screen === "game" || screen === "loading" || screen === "results" || (screen === "settings" && settingsReturn === "game");
   return (
     <>
       {inGame ? <SportGame key={sessionKey} /> : <MenuCameraRig />}
