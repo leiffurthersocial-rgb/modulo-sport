@@ -129,6 +129,7 @@ export class HandballSim {
       },
       holdTime: 0,
       carryDistance: 0,
+      passPreview: false,
       dribbling: false,
       hasDribbled: false,
       catchCooldown: 0,
@@ -400,6 +401,7 @@ export class HandballSim {
     if (this.mode.aiEnabled) updateAI(this, dt);
     this.updateBall(dt);
     if (live) this.enforceCarryRules(dt);
+    this.updatePassPreview();
     this.publish(dt);
   }
 
@@ -518,9 +520,9 @@ export class HandballSim {
     this.humanActionCooldown = 0.25;
   }
 
-  private humanPass() {
+  /** Teammate the human's pass would go to: the one closest to the look direction. */
+  pickPassTarget(): Athlete | null {
     const h = this.human;
-    if (this.checkGoalAreaRelease(h)) return;
     lookDirection(_look);
     const flat = _v.set(_look.x, 0, _look.z).normalize();
     let best: Athlete | null = null;
@@ -537,6 +539,18 @@ export class HandballSim {
         best = t;
       }
     }
+    return best;
+  }
+
+  private updatePassPreview() {
+    const target = this.ball.holder === this.human && (this.phase === "live" || this.phase === "countdown") ? this.pickPassTarget() : null;
+    for (const a of this.athletes) a.passPreview = a === target;
+  }
+
+  private humanPass() {
+    const h = this.human;
+    if (this.checkGoalAreaRelease(h)) return;
+    const best = this.pickPassTarget();
     if (best) {
       this.passTo(h, best, 0.15 / h.factors.passing);
       best.ai.state = "receive";

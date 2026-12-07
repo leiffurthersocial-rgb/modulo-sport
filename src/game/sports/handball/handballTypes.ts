@@ -48,6 +48,8 @@ export interface Athlete {
   catchCooldown: number;
   /** Last ball flight id this athlete already rolled a catch/save for. */
   rolledFlight: number;
+  /** UI only: this teammate is who the human's pass would go to right now. */
+  passPreview: boolean;
   stats: PlayerStats;
 }
 
