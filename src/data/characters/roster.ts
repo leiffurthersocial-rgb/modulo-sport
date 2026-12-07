@@ -1,9 +1,8 @@
 import type { CharacterAttributes, CharacterDefinition, CharacterModelSpec } from "@/game/characters/characterTypes";
 
 /**
- * Placeholder roster. Each slot will later represent a real classmate.
- * Names, descriptions, colours, attributes and models are all editable here.
- * Attributes are deliberately neutral (50) until real profiles are provided.
+ * The class roster. Attributes come from the fitness test results below;
+ * names, colours, abilities and looks are all editable here.
  */
 const NEUTRAL: CharacterAttributes = {
   speed: 50,
@@ -58,41 +57,105 @@ export const ATHLETE: CharacterModelSpec = {
 
 type Look = { hair: string[]; hairColor: string; skinTone: number; shoeColor: string };
 
-const slot = (
-  index: number,
-  primaryColor: string,
-  secondaryColor: string,
-  height: number,
-  build: "slim" | "regular" | "broad",
-  handballAbility: string,
-  volleyballAbility: string,
-  look: Look,
-): CharacterDefinition => {
-  const n = String(index).padStart(2, "0");
-  return {
-    id: `slot-${n}`,
-    name: `Player ${n}`,
-    tag: `P${n}`,
-    jerseyNumber: index,
-    description: "Placeholder slot — description to be added.",
-    appearance: { primaryColor, secondaryColor, height, build, hair: look.hair, hairColor: look.hairColor, skinTone: look.skinTone, shoeColor: look.shoeColor },
-    attributes: { ...NEUTRAL },
-    // Placeholder abilities — see src/game/sports/handball/handballAbilities.ts for the list.
-    abilities: { handball: handballAbility, volleyball: volleyballAbility },
-    model: ATHLETE,
-    placeholder: true,
-  };
-};
+/**
+ * Class fitness test results (Cooper 12-min run, standing broad jump, max pull-ups).
+ * Attributes are derived from these by `fromTests`; tweak the formulas there,
+ * not the numbers here. `pullUps: null` = not measured (the class median is used).
+ */
+interface FitnessTests {
+  heightCm: number;
+  weightKg: number;
+  cooperM: number;
+  broadJumpCm: number;
+  pullUps: number | null;
+}
 
-export const roster: CharacterDefinition[] = [
-  slot(1, "#c6ff3d", "#1d2024", 1.78, "regular", "rocket", "thunder", { hair: ["Hair_SimpleParted"], hairColor: "#2a1d14", skinTone: 1, shoeColor: "#2b3038" }),
-  slot(2, "#f2f2ef", "#2c3036", 1.74, "slim", "curve", "float", { hair: ["Hair_Buzzed", "Hair_Beard"], hairColor: "#3b2a1c", skinTone: 1.12, shoeColor: "#f2f2f2" }),
-  slot(3, "#ff7a2f", "#1d2024", 1.81, "broad", "bulldozer", "wall", { hair: ["Hair_Beard"], hairColor: "#1a1410", skinTone: 0.62, shoeColor: "#d9452b" }),
-  slot(4, "#58b7ff", "#22262b", 1.72, "regular", "blink", "dive", { hair: ["Hair_Buzzed"], hairColor: "#141010", skinTone: 0.8, shoeColor: "#2b3038" }),
-  slot(5, "#b49cff", "#1d2024", 1.76, "slim", "skyhook", "skyspike", { hair: ["Hair_SimpleParted", "Hair_Beard"], hairColor: "#1c1612", skinTone: 0.55, shoeColor: "#f2f2f2" }),
-  slot(6, "#ffd04a", "#2c3036", 1.83, "broad", "magnet", "magnet", { hair: ["Hair_Buzzed"], hairColor: "#6b4a2c", skinTone: 1.15, shoeColor: "#3a6fd8" }),
-  slot(7, "#4fe3b0", "#1d2024", 1.7, "slim", "playmaker", "perfectset", { hair: ["Hair_SimpleParted"], hairColor: "#7a3b22", skinTone: 1.05, shoeColor: "#2b3038" }),
-  slot(8, "#ff5f7e", "#22262b", 1.79, "regular", "focus", "focus", { hair: ["Hair_SimpleParted", "Hair_Beard"], hairColor: "#a87b4f", skinTone: 0.9, shoeColor: "#f2f2f2" }),
+const clampAttr = (v: number) => Math.round(Math.min(85, Math.max(25, v)));
+
+function median(xs: number[]) {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/**
+ * 50 = class average-ish. Endurance (Cooper) drives stamina and some speed,
+ * the broad jump drives jumping, speed and agility, upper-body strength
+ * (pull-ups, a little body weight) drives throwing / hitting power, and a
+ * heavier frame costs some agility. Passing has no test, so it stays neutral.
+ */
+function fromTests(t: FitnessTests, classPullUps: number): { attributes: CharacterAttributes; build: "slim" | "regular" | "broad" } {
+  const pull = t.pullUps ?? classPullUps;
+  const bmi = t.weightKg / (t.heightCm / 100) ** 2;
+  return {
+    attributes: {
+      speed: clampAttr(50 + (t.cooperM - 2650) / 25 + (t.broadJumpCm - 245) * 0.3),
+      shooting: clampAttr(40 + pull * 1.5 + (t.weightKg - 65) * 0.5),
+      passing: 50,
+      jumping: clampAttr(50 + (t.broadJumpCm - 245) * 0.7),
+      stamina: clampAttr(50 + (t.cooperM - 2650) / 15),
+      agility: clampAttr(50 + (t.broadJumpCm - 245) * 0.3 - (t.weightKg - 65) * 0.6),
+    },
+    build: bmi < 19.5 ? "slim" : bmi > 23.5 ? "broad" : "regular",
+  };
+}
+
+interface Student {
+  name: string;
+  tests: FitnessTests | null;
+  primaryColor: string;
+  secondaryColor: string;
+  handball: string;
+  volleyball: string;
+  /** Placeholder look until the real description is in. */
+  look: Look;
+}
+
+// Looks (hair, colours) are placeholders until descriptions are provided.
+const STUDENTS: Student[] = [
+  { name: "Robin", tests: { heightCm: 180, weightKg: 60, cooperM: 2950, broadJumpCm: 220, pullUps: 5 }, primaryColor: "#c6ff3d", secondaryColor: "#1d2024", handball: "blink", volleyball: "dive", look: { hair: ["Hair_SimpleParted"], hairColor: "#2a1d14", skinTone: 1.08, shoeColor: "#2b3038" } },
+  { name: "Leif", tests: { heightCm: 179, weightKg: 67, cooperM: 2850, broadJumpCm: 257, pullUps: 21 }, primaryColor: "#f2f2ef", secondaryColor: "#2c3036", handball: "rocket", volleyball: "thunder", look: { hair: ["Hair_SimpleParted"], hairColor: "#a87b4f", skinTone: 1.12, shoeColor: "#f2f2f2" } },
+  { name: "Jovan", tests: { heightCm: 192, weightKg: 81, cooperM: 2700, broadJumpCm: 281, pullUps: 13 }, primaryColor: "#ff7a2f", secondaryColor: "#1d2024", handball: "skyhook", volleyball: "wall", look: { hair: ["Hair_Buzzed"], hairColor: "#1a1410", skinTone: 1.0, shoeColor: "#d9452b" } },
+  { name: "Lennard", tests: { heightCm: 175, weightKg: 60, cooperM: 2250, broadJumpCm: 240, pullUps: 21 }, primaryColor: "#58b7ff", secondaryColor: "#22262b", handball: "curve", volleyball: "float", look: { hair: ["Hair_SimpleParted"], hairColor: "#6b4a2c", skinTone: 1.12, shoeColor: "#2b3038" } },
+  { name: "Till", tests: { heightCm: 179, weightKg: 60, cooperM: 2900, broadJumpCm: 225, pullUps: 10 }, primaryColor: "#b49cff", secondaryColor: "#1d2024", handball: "playmaker", volleyball: "perfectset", look: { hair: ["Hair_Buzzed"], hairColor: "#7a5a3a", skinTone: 1.1, shoeColor: "#f2f2f2" } },
+  { name: "Erim", tests: { heightCm: 173, weightKg: 64, cooperM: 2200, broadJumpCm: 210, pullUps: 5 }, primaryColor: "#ffd04a", secondaryColor: "#2c3036", handball: "focus", volleyball: "focus", look: { hair: ["Hair_SimpleParted"], hairColor: "#141010", skinTone: 0.95, shoeColor: "#3a6fd8" } },
+  { name: "Leo", tests: { heightCm: 172, weightKg: 73, cooperM: 2850, broadJumpCm: 274, pullUps: null }, primaryColor: "#4fe3b0", secondaryColor: "#1d2024", handball: "bulldozer", volleyball: "skyspike", look: { hair: ["Hair_Buzzed", "Hair_Beard"], hairColor: "#3b2a1c", skinTone: 1.05, shoeColor: "#2b3038" } },
+  // No test results yet: neutral attributes until they come in.
+  { name: "Tusya", tests: null, primaryColor: "#ff5f7e", secondaryColor: "#22262b", handball: "magnet", volleyball: "magnet", look: { hair: ["Hair_Buzzed"], hairColor: "#141010", skinTone: 0.5, shoeColor: "#f2f2f2" } },
 ];
+
+const CLASS_PULL_UPS = median(STUDENTS.flatMap((s) => (s.tests?.pullUps != null ? [s.tests.pullUps] : [])));
+
+function describe(t: FitnessTests | null) {
+  if (!t) return "Fitness test results to be added.";
+  return `${t.heightCm} cm · Cooper ${t.cooperM} m · broad jump ${t.broadJumpCm} cm · ${t.pullUps ?? "–"} pull-ups`;
+}
+
+export const roster: CharacterDefinition[] = STUDENTS.map((st, i) => {
+  const derived = st.tests ? fromTests(st.tests, CLASS_PULL_UPS) : { attributes: { ...NEUTRAL }, build: "regular" as const };
+  const l = st.look;
+  return {
+    id: st.name.toLowerCase(),
+    name: st.name,
+    tag: st.name.slice(0, 2).toUpperCase(),
+    jerseyNumber: i + 1,
+    description: describe(st.tests),
+    appearance: {
+      primaryColor: st.primaryColor,
+      secondaryColor: st.secondaryColor,
+      height: st.tests ? st.tests.heightCm / 100 : 1.78,
+      build: derived.build,
+      hair: l.hair,
+      hairColor: l.hairColor,
+      skinTone: l.skinTone,
+      shoeColor: l.shoeColor,
+    },
+    attributes: derived.attributes,
+    abilities: { handball: st.handball, volleyball: st.volleyball },
+    model: ATHLETE,
+    // Real data, but the look still awaits a description.
+    placeholder: false,
+  };
+});
 
 export const DEFAULT_CHARACTER_ID = roster[0].id;
