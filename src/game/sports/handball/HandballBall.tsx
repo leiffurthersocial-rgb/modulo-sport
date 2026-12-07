@@ -3,55 +3,49 @@
 import { useEffect, useMemo, useRef } from "react";
 import { BallCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
-import { ballLeatherMaps } from "@/game/environment/materials";
 import { useDebug } from "@/stores/debugStore";
-
-const LEATHER_SCALE = new THREE.Vector2(0.6, 0.6);
+import { panelBallGeometry } from "../ballGeometry";
 import { Groups } from "@/game/core/physicsGroups";
 import type { BallSpec } from "../types";
 import type { HandballSim } from "./HandballSim";
 import { useFrame } from "@react-three/fiber";
 import { HANDBALL_ABILITIES, type FlightSpecial } from "./handballAbilities";
 
-/** Panel-pattern texture so spin is visible. */
-function ballTexture(colors: [string, string]) {
-  const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 128;
-  const g = c.getContext("2d")!;
-  g.fillStyle = colors[0];
-  g.fillRect(0, 0, 256, 128);
-  g.fillStyle = colors[1];
-  for (let i = 0; i < 6; i++) {
-    g.beginPath();
-    const x = (i * 256) / 6;
-    g.moveTo(x, 0);
-    g.bezierCurveTo(x + 30, 40, x - 10, 90, x + 22, 128);
-    g.lineTo(x + 36, 128);
-    g.bezierCurveTo(x + 4, 90, x + 44, 40, x + 14, 0);
-    g.fill();
-  }
-  g.fillStyle = "#1b1d20";
-  g.fillRect(0, 60, 256, 8);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+const _w = new THREE.Color();
+const _l = new THREE.Color();
+const _d = new THREE.Color("#1f2227");
+const ss = THREE.MathUtils.smoothstep;
+
+/**
+ * 32-panel handball with a wavy accent band (outlined in charcoal) running
+ * across the panels, so spin is easy to read.
+ */
+function handballGeometry(radius: number, colors: [string, string]) {
+  _w.set(colors[0]);
+  _l.set(colors[1]);
+  return panelBallGeometry(radius, (p, _kind, _centre, out) => {
+    const f = Math.abs(p.y + 0.24 * Math.sin(3 * Math.atan2(p.z, p.x)));
+    const g = Math.abs(p.x * 0.8 + p.z * 0.6 + 0.18 * Math.sin(4 * Math.atan2(p.y, p.z)));
+    out.copy(_w);
+    out.lerp(_l, 1 - ss(f, 0.255, 0.275));
+    out.lerp(_d, ss(f, 0.255, 0.27) * (1 - ss(f, 0.3, 0.315)));
+    out.lerp(_d, (1 - ss(g, 0.035, 0.05)) * ss(f, 0.31, 0.33));
+  });
 }
 
 export function HandballBall({ sim, spec }: { sim: HandballSim; spec: BallSpec }) {
   const greybox = useDebug((d) => d.greybox);
-  const leather = useMemo(() => ballLeatherMaps(), []);
   const body = useRef<RapierRigidBody>(null);
-  const texture = useMemo(() => ballTexture(spec.colors), [spec.colors]);
+  const geometry = useMemo(() => handballGeometry(spec.radius, spec.colors), [spec.radius, spec.colors]);
   const lastSound = useRef(0);
 
   useEffect(() => {
     sim.setBallBody(body.current);
     return () => {
       sim.setBallBody(null);
-      texture.dispose();
+      geometry.dispose();
     };
-  }, [sim, texture]);
+  }, [sim, geometry]);
 
   return (
     <>
@@ -82,9 +76,8 @@ export function HandballBall({ sim, spec }: { sim: HandballSim; spec: BallSpec }
         friction={spec.friction}
         collisionGroups={Groups.ball}
       />
-      <mesh castShadow>
-        <sphereGeometry args={[spec.radius, 28, 18]} />
-        <meshStandardMaterial map={greybox ? null : texture} color={greybox ? "#b8b8b8" : "#ffffff"} normalMap={greybox ? null : leather.normalMap} normalScale={LEATHER_SCALE} roughnessMap={greybox ? null : leather.roughnessMap} roughness={0.65} key={greybox ? "g" : "t"} />
+      <mesh castShadow geometry={geometry}>
+        <meshStandardMaterial vertexColors={!greybox} color={greybox ? "#b8b8b8" : "#ffffff"} roughness={0.55} key={greybox ? "g" : "t"} />
       </mesh>
     </RigidBody>
     </>

@@ -4,10 +4,9 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { CapsuleCollider, CuboidCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
-import { ballLeatherMaps } from "@/game/environment/materials";
+import { volleyballGeometry } from "../ballGeometry";
 import { useDebug } from "@/stores/debugStore";
 
-const LEATHER_SCALE = new THREE.Vector2(0.6, 0.6);
 import { useApp, getApp } from "@/stores/appStore";
 import { defaultGym } from "@/data/environment/gym.default";
 import { CameraEffects } from "@/game/core/CameraEffects";
@@ -244,27 +243,6 @@ function Net({ sim }: { sim: VolleyballSim }) {
 }
 
 // ---------------------------------------------------------------- ball
-function ballTexture() {
-  const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 128;
-  const g = c.getContext("2d")!;
-  const cols = ["#f6f3e6", "#2f62c9", "#ffd23f"];
-  for (let i = 0; i < 6; i++) {
-    g.fillStyle = cols[i % 3];
-    g.beginPath();
-    const x = (i * 256) / 6;
-    g.moveTo(x, 0);
-    g.bezierCurveTo(x + 40, 40, x - 20, 90, x + 20, 128);
-    g.lineTo(x + 20 + 256 / 6, 128);
-    g.bezierCurveTo(x + 256 / 6 - 20, 90, x + 256 / 6 + 40, 40, x + 256 / 6, 0);
-    g.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
 const TRAIL = 20;
 function specialColor(s: string | null) {
   if (s === "thunder") return VOLLEYBALL_ABILITIES.thunder.color;
@@ -275,12 +253,11 @@ function specialColor(s: string | null) {
 
 function VbBall({ sim }: { sim: VolleyballSim }) {
   const greybox = useDebug((d) => d.greybox);
-  const leather = useMemo(() => ballLeatherMaps(), []);
   const R = volleyballSport.ball.radius;
+  const ballGeo = useMemo(() => volleyballGeometry(R, ["#f6f3e6", "#2f62c9", "#ffd23f"]), [R]);
   const ball = useRef<THREE.Mesh>(null);
   const shadow = useRef<THREE.Mesh>(null);
   const trail = useRef<THREE.InstancedMesh>(null);
-  const tex = useMemo(() => ballTexture(), []);
   const geo = useMemo(() => new THREE.SphereGeometry(1, 10, 8), []);
   const trailMat = useMemo(
     () => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
@@ -291,11 +268,11 @@ function VbBall({ sim }: { sim: VolleyballSim }) {
   const spin = useMemo(() => new THREE.Vector3(), []);
   useEffect(
     () => () => {
-      tex.dispose();
+      ballGeo.dispose();
       geo.dispose();
       trailMat.dispose();
     },
-    [tex, geo, trailMat],
+    [ballGeo, geo, trailMat],
   );
 
   useFrame((_, dt) => {
@@ -347,9 +324,8 @@ function VbBall({ sim }: { sim: VolleyballSim }) {
 
   return (
     <>
-      <mesh ref={ball} castShadow>
-        <sphereGeometry args={[R, 28, 18]} />
-        <meshStandardMaterial map={greybox ? null : tex} color={greybox ? "#b8b8b8" : "#ffffff"} normalMap={greybox ? null : leather.normalMap} normalScale={LEATHER_SCALE} roughnessMap={greybox ? null : leather.roughnessMap} roughness={0.65} key={greybox ? "g" : "t"} />
+      <mesh ref={ball} castShadow geometry={ballGeo}>
+        <meshStandardMaterial vertexColors={!greybox} color={greybox ? "#b8b8b8" : "#ffffff"} roughness={0.55} key={greybox ? "g" : "t"} />
       </mesh>
       <mesh ref={shadow} rotation-x={-Math.PI / 2} renderOrder={2}>
         <circleGeometry args={[1, 24]} />

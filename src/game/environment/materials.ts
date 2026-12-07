@@ -112,11 +112,3 @@ export const NO_SHADOW_CAST: ReadonlySet<MaterialId> = new Set<MaterialId>([
   "windowFrame",
 ]);
 
-/** Shared pebbled-leather detail maps for balls (normal + roughness). */
-export function ballLeatherMaps(): { normalMap: THREE.Texture | null; roughnessMap: THREE.Texture | null } {
-  const noop = () => {};
-  const n = loadTexture("/assets/textures/ball/leather_nor.jpg", false, noop);
-  const r = loadTexture("/assets/textures/ball/leather_rough.jpg", false, noop);
-  for (const t of [n, r]) t?.repeat.set(3, 2);
-  return { normalMap: n, roughnessMap: r };
-}

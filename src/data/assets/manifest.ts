@@ -93,17 +93,6 @@ export const ASSETS: AssetRecord[] = [
     notes: "512 px; greyscale diffuse, tinted for the wall pads.",
   },
   {
-    id: "tex-ball",
-    kind: "texture",
-    name: "Leather White (Poly Haven)",
-    files: ["/assets/textures/ball/leather_nor.jpg", "/assets/textures/ball/leather_rough.jpg"],
-    source: "https://polyhaven.com/a/leather_white",
-    author: "Rob Tuytel",
-    license: "CC0-1.0",
-    attributionRequired: false,
-    notes: "512 px normal + roughness for ball grain.",
-  },
-  {
     id: "tex-wood",
     kind: "texture",
     name: "Fine Grained Wood (Poly Haven)",
