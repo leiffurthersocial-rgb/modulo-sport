@@ -10,6 +10,7 @@ import { buildGym } from "./gymBuilder";
 import type { GymConfig, MaterialId, ModelOverride } from "./gymTypes";
 import { NO_SHADOW_CAST, useGymMaterials } from "./materials";
 import { CourtMarkings } from "./CourtMarkings";
+import { useDebug } from "@/stores/debugStore";
 import { Scoreboard, WallClock } from "./GymFeatures";
 
 interface GymSceneProps {
@@ -26,7 +27,8 @@ interface GymSceneProps {
  */
 export function GymScene({ gym, quality, shadows, highlightSport }: GymSceneProps) {
   const build = useMemo(() => buildGym(gym, quality.detail), [gym, quality.detail]);
-  const materials = useGymMaterials(gym, quality.textures);
+  const greybox = useDebug((d) => d.greybox);
+  const materials = useGymMaterials(gym, quality.textures && !greybox, greybox);
   const hideGreybox = gym.models.some((m) => m.part === "structure" && m.replacesGreybox);
 
   useEffect(() => () => build.geometries.forEach((g) => g.dispose()), [build]);
@@ -43,7 +45,7 @@ export function GymScene({ gym, quality, shadows, highlightSport }: GymSceneProp
             receiveShadow={shadows > 0}
           />
         ))}
-      <CourtMarkings gym={gym} highlight={highlightSport} />
+      <CourtMarkings gym={gym} highlight={highlightSport} greybox={greybox} />
       {build.scoreboards.map((f, i) => (
         <Scoreboard key={i} feature={f} />
       ))}

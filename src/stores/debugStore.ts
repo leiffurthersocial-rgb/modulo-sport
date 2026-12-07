@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 /**
  * Debug / test mode state. Enabled from Settings → Graphics → "Debug mode"
- * (or `?debug` in the URL); the panel itself is toggled in-game with ` (Backquote).
+ * (or `?debug` in the URL); the panel is opened from the pause menu (Pause → Debug) or with ` (Backquote).
  * Sports register their own commands via `DebugRegistry`.
  */
 export interface DebugState {
@@ -15,6 +15,8 @@ export interface DebugState {
   autoCharge: boolean;
   /** Draw Rapier colliders. */
   physicsDebug: boolean;
+  /** Untextured grey world (layout / readability check). */
+  greybox: boolean;
   set: (p: Partial<Omit<DebugState, "set">>) => void;
 }
 
@@ -25,6 +27,7 @@ export const useDebug = create<DebugState>()((set) => ({
   infiniteStamina: false,
   autoCharge: false,
   physicsDebug: false,
+  greybox: false,
   set: (p) => set(p),
 }));
 

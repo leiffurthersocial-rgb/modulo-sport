@@ -29,7 +29,32 @@ function loadTexture(url: string, srgb: boolean, onLoad: () => void): THREE.Text
   return tex;
 }
 
-export function createMaterial(spec: MaterialSpec, textures: boolean): THREE.MeshStandardMaterial {
+const _grey = new THREE.Color();
+/** Greybox colour: same brightness, no hue (slightly flattened contrast). */
+export function greyOf(color: THREE.ColorRepresentation) {
+  _grey.set(color);
+  const l = 0.2126 * _grey.r + 0.7152 * _grey.g + 0.0722 * _grey.b;
+  const v = 0.18 + l * 0.7;
+  return new THREE.Color(v, v, v);
+}
+
+export function createMaterial(spec: MaterialSpec, textures: boolean, greybox = false): THREE.MeshStandardMaterial {
+  if (greybox) {
+    const g = new THREE.MeshStandardMaterial({
+      color: spec.textures?.map?.includes("floor") ? greyOf("#c9a77c") : greyOf(spec.color),
+      roughness: Math.max(0.6, spec.roughness),
+      metalness: 0,
+    });
+    if (spec.emissive) {
+      g.emissive = new THREE.Color("#ffffff");
+      g.emissiveIntensity = spec.emissiveIntensity ?? 1;
+    }
+    if (spec.opacity !== undefined && spec.opacity < 1) {
+      g.transparent = true;
+      g.opacity = spec.opacity;
+    }
+    return g;
+  }
   const m = new THREE.MeshStandardMaterial({
     color: spec.color,
     roughness: spec.roughness,
@@ -60,14 +85,14 @@ export function createMaterial(spec: MaterialSpec, textures: boolean): THREE.Mes
   return m;
 }
 
-export function useGymMaterials(gym: GymConfig, textures: boolean): Record<MaterialId, THREE.MeshStandardMaterial> {
+export function useGymMaterials(gym: GymConfig, textures: boolean, greybox = false): Record<MaterialId, THREE.MeshStandardMaterial> {
   const materials = useMemo(() => {
     const out = {} as Record<MaterialId, THREE.MeshStandardMaterial>;
-    for (const id of Object.keys(gym.materials) as MaterialId[]) out[id] = createMaterial(gym.materials[id], textures);
+    for (const id of Object.keys(gym.materials) as MaterialId[]) out[id] = createMaterial(gym.materials[id], textures, greybox);
     // Glass should not darken what's behind it and must not write depth for the frosted look.
     out.glass.depthWrite = true;
     return out;
-  }, [gym, textures]);
+  }, [gym, textures, greybox]);
 
   useEffect(() => () => Object.values(materials).forEach((m) => m.dispose()), [materials]);
   return materials;
@@ -86,3 +111,12 @@ export const NO_SHADOW_CAST: ReadonlySet<MaterialId> = new Set<MaterialId>([
   "beam",
   "windowFrame",
 ]);
+
+/** Shared pebbled-leather detail maps for balls (normal + roughness). */
+export function ballLeatherMaps(): { normalMap: THREE.Texture | null; roughnessMap: THREE.Texture | null } {
+  const noop = () => {};
+  const n = loadTexture("/assets/textures/ball/leather_nor.jpg", false, noop);
+  const r = loadTexture("/assets/textures/ball/leather_rough.jpg", false, noop);
+  for (const t of [n, r]) t?.repeat.set(3, 2);
+  return { normalMap: n, roughnessMap: r };
+}

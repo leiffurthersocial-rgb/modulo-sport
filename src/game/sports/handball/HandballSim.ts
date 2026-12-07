@@ -1,6 +1,7 @@
 import { getDebug } from "@/stores/debugStore";
 import { AbilitySystem, type FlightSpecial } from "./handballAbilities";
 import * as THREE from "three";
+import { handsPlay } from "@/game/player/fpHands";
 import type { RapierRigidBody } from "@react-three/rapier";
 import { AudioManager } from "@/game/core/audio/AudioManager";
 import { CameraEffects } from "@/game/core/CameraEffects";
@@ -293,6 +294,7 @@ export class HandballSim {
     }
     a.pose.action = "catch";
     a.pose.actionTime = 0;
+    if (a.isHuman && sound) handsPlay("catch", 0.22);
   }
 
   /** Release the ball with a velocity. */
@@ -307,6 +309,7 @@ export class HandballSim {
   ) {
     const b = this.ball;
     const body = b.body;
+    if (a.isHuman) handsPlay(kind === "pass" ? "pass" : "throw", kind === "pass" ? 0.3 : 0.38);
     b.holder = null;
     b.lastTouch = a;
     a.catchCooldown = 0.4;

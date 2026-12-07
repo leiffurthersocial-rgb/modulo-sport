@@ -13,6 +13,7 @@ import { getDebug } from "@/stores/debugStore";
 import { roster } from "@/data/characters/roster";
 import type { Difficulty } from "../handball/handballRules";
 import { AbilityState } from "../handball/handballAbilities";
+import { fpHands, handsPlay } from "@/game/player/fpHands";
 import { angleDiff, clamp, rand, yawTowards } from "../handball/handballMath";
 import { VB_COURT } from "./index";
 import { volleyballAbilityFor, type VolleyballAbilityDef, type VolleyballAbilityId } from "./volleyballAbilities";
@@ -90,7 +91,7 @@ interface VBall {
   /** Lateral wobble acceleration (Knuckle Float). */
   wobble: number;
   wobblePhase: number;
-  special: "thunder" | "float" | "hot" | null;
+  special: "thunder" | "float" | "hot" | "sky" | null;
   lastHitter: VAthlete | null;
   lastTeam: VTeam | null;
   touchTeam: VTeam | null;
@@ -102,6 +103,18 @@ interface VBall {
   /** Kind of the last contact. */
   lastKind: "serve" | "pass" | "set" | "attack" | "spike" | "block" | "over" | null;
   restingTime: number;
+}
+
+interface HitPlan {
+  kind: NonNullable<VBall["lastKind"]>;
+  vel: THREE.Vector3;
+  special: VBall["special"];
+  wobble: number;
+  /** Armed ability this contact consumes. */
+  ability: VolleyballAbilityId | null;
+  intended: VAthlete | null;
+  label: string;
+  target?: THREE.Vector3;
 }
 
 interface VSkill {
@@ -116,9 +129,9 @@ interface VSkill {
 }
 
 const SKILL: Record<Difficulty, VSkill> = {
-  easy: { move: 4.2, reaction: 0.42, passError: 1.3, serveError: 0.18, spikeSpeed: [11, 14], spikeError: 0.22, shank: 0.18, block: 0.15 },
-  normal: { move: 5.0, reaction: 0.3, passError: 0.85, serveError: 0.1, spikeSpeed: [13, 17], spikeError: 0.14, shank: 0.1, block: 0.3 },
-  hard: { move: 5.8, reaction: 0.2, passError: 0.5, serveError: 0.06, spikeSpeed: [15, 20], spikeError: 0.08, shank: 0.05, block: 0.45 },
+  easy: { move: 4.2, reaction: 0.42, passError: 1.3, serveError: 0.12, spikeSpeed: [11, 14], spikeError: 0.22, shank: 0.18, block: 0.15 },
+  normal: { move: 5.0, reaction: 0.3, passError: 0.85, serveError: 0.07, spikeSpeed: [13, 17], spikeError: 0.14, shank: 0.1, block: 0.3 },
+  hard: { move: 5.8, reaction: 0.2, passError: 0.5, serveError: 0.04, spikeSpeed: [15, 20], spikeError: 0.08, shank: 0.05, block: 0.45 },
 };
 
 export interface VSimConfig {
@@ -134,6 +147,8 @@ export interface VSimConfig {
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const _look = new THREE.Vector3();
+const _tp = new THREE.Vector3();
+const _tv = new THREE.Vector3();
 
 export class VolleyballSim {
   readonly cfg: VSimConfig;
@@ -264,6 +279,11 @@ export class VolleyballSim {
     return team === 0 ? -1 : 1;
   }
 
+  /** 1v1: a lone player may play all three touches. */
+  solo(t: VTeam) {
+    return this.cfg.modeId === "match" && this.team(t).length === 1;
+  }
+
   team(t: VTeam) {
     return this.athletes.filter((a) => a.team === t);
   }
@@ -280,6 +300,8 @@ export class VolleyballSim {
       } else {
         spots.push([6.5, -2.2, "back", false], [6.5, 2.2, "back", false]);
       }
+    } else if (n === 1) {
+      spots.push([4.6, 0, "hitter", true]);
     } else if (n <= 2) {
       spots.push([4.2, -2.0, "hitter", true], [4.8, 2.0, "setter", false]);
     } else if (n === 3) {
@@ -449,6 +471,11 @@ export class VolleyballSim {
     this.phaseTimer = 2.2;
     this.lastPointReason = reason;
     if (credit?.a) credit.a.stats[credit.stat]++;
+    // Good plays charge your ability faster.
+    if (credit?.a?.ability && credit.a.team === team) {
+      const bonus = credit.stat === "blocks" ? 0.2 : credit.stat === "aces" ? 0.15 : credit.stat === "kills" ? 0.12 : 0;
+      credit.a.ability.charge = Math.min(1, credit.a.ability.charge + bonus);
+    }
     for (const a of this.team(team)) a.stats.points++;
     const forHuman = team === this.human.team;
     AudioManager.whistle("short");
@@ -528,6 +555,7 @@ export class VolleyballSim {
     }
 
     if (this.phase !== "countdown") this.humanInput(dt);
+    this.updateAimPreview(realDt);
     if (!getDebug().aiFrozen) this.updateAI(dt);
     this.updateBall(dt);
     this.updatePrediction(dt);
@@ -560,7 +588,15 @@ export class VolleyballSim {
   private updateBall(dt: number) {
     const b = this.ball;
     if (b.held) {
-      if (b.held.isHuman) handPosition(b.pos, this.serveCharging ? this.serveCharge : 0);
+      if (b.held.isHuman) {
+        // Serve toss: ball in the left hand, rising as the serve winds up.
+        const c = this.serveCharging ? this.serveCharge : 0;
+        const yaw = playerRuntime.yaw;
+        this.eye(b.pos)
+          .addScaledVector(_w.set(-Math.sin(yaw), 0, -Math.cos(yaw)), 0.6)
+          .addScaledVector(_w.set(Math.cos(yaw), 0, -Math.sin(yaw)), -0.14 + c * 0.08);
+        b.pos.y += -0.3 + c * 0.42;
+      }
       else b.pos.set(b.held.pos.x, b.held.pos.y + 1.15 + b.held.airY, b.held.pos.z).addScaledVector(_v.set(-Math.sin(b.held.yaw), 0, -Math.cos(b.held.yaw)), 0.35);
       b.prev.copy(b.pos);
       return;
@@ -686,7 +722,7 @@ export class VolleyballSim {
         b.touches = 1;
       } else {
         b.touches++;
-        if (b.lastHitter === a && !b.lastWasBlock) {
+        if (b.lastHitter === a && !b.lastWasBlock && !this.solo(a.team)) {
           this.pointTo(this.other(a.team), "Double touch", { a, stat: "errors" });
           return false;
         }
@@ -704,7 +740,10 @@ export class VolleyballSim {
       b.touches = 0; // the receiving side starts its own count
     }
     // Dig credit: first touch after an opponent attack
-    if (kind === "pass" && b.lastTeam !== null && b.lastTeam !== a.team && (b.lastKind === "spike" || b.lastKind === "attack" || b.lastKind === "serve")) a.stats.digs++;
+    if (kind === "pass" && b.lastTeam !== null && b.lastTeam !== a.team && (b.lastKind === "spike" || b.lastKind === "attack" || b.lastKind === "serve")) {
+      a.stats.digs++;
+      if (a.ability && !a.ability.active && !a.ability.armed) a.ability.charge = Math.min(1, a.ability.charge + 0.06);
+    }
     if (kind === "set") a.stats.sets++;
     b.held = null;
     b.inPlay = true;
@@ -721,6 +760,11 @@ export class VolleyballSim {
     this.pathTimer = 0;
     this.rallyLength++;
     a.hitCooldown = 0.35;
+    if (a.isHuman) {
+      const overhead = b.pos.y > a.pos.y + playerRuntime.eyeHeight - 0.2;
+      const pose = kind === "block" ? "block" : kind === "spike" || kind === "serve" ? "spike" : overhead ? (kind === "attack" ? "spike" : "set") : "bump";
+      handsPlay(pose, pose === "bump" ? 0.3 : 0.34);
+    }
     a.pose.action = kind === "spike" || kind === "serve" || kind === "attack" ? "throw" : "catch";
     a.pose.actionTime = 0;
     const power = vel.length();
@@ -732,6 +776,32 @@ export class VolleyballSim {
     return true;
   }
 
+  /** Horizontal distance flown (with drag) until the ball descends through `y`. */
+  private travel(from: THREE.Vector3, vel: THREE.Vector3, y: number) {
+    const p = _tp.copy(from);
+    const v = _tv.copy(vel);
+    for (let i = 0; i < 500; i++) {
+      this.integrate(p, v, 1 / 100, 0, 0);
+      if (v.y < 0 && p.y <= y) return Math.hypot(p.x - from.x, p.z - from.z);
+    }
+    return null;
+  }
+
+  /** Corrects the horizontal speed so the ball really reaches `to` despite drag. */
+  private refine(from: THREE.Vector3, to: THREE.Vector3, vel: THREE.Vector3) {
+    const want = Math.hypot(to.x - from.x, to.z - from.z);
+    if (want < 0.2) return vel;
+    for (let i = 0; i < 4; i++) {
+      const got = this.travel(from, vel, to.y);
+      if (!got) break;
+      const k = want / got;
+      if (Math.abs(k - 1) < 0.01) break;
+      vel.x *= k;
+      vel.z *= k;
+    }
+    return vel;
+  }
+
   /** Velocity that goes from `from` to `to` peaking at height `apex`. */
   arcVelocity(from: THREE.Vector3, to: THREE.Vector3, apex: number, out = new THREE.Vector3()) {
     const top = Math.max(apex, from.y + 0.2, to.y + 0.2);
@@ -739,10 +809,8 @@ export class VolleyballSim {
     const tUp = vy / G;
     const tDown = Math.sqrt((2 * (top - to.y)) / G);
     const T = tUp + tDown;
-    const dx = to.x - from.x;
-    const dz = to.z - from.z;
-    // Light drag: a touch more horizontal speed.
-    return out.set((dx / T) * 1.04, vy * 1.01, (dz / T) * 1.04);
+    out.set((to.x - from.x) / T, vy * 1.01, (to.z - from.z) / T);
+    return this.refine(from, to, out);
   }
 
   /** Straight-ish attack: reach `to` with horizontal speed `speed`. */
@@ -750,9 +818,11 @@ export class VolleyballSim {
     const dx = to.x - from.x;
     const dz = to.z - from.z;
     const dist = Math.max(0.01, Math.hypot(dx, dz));
-    const t = dist / speed;
+    // Drag slows the ball: aim with the average speed, then correct the range.
+    const t = dist / (speed * Math.max(0.6, 1 - DRAG * speed * (dist / speed) * 0.5));
     const vy = (to.y - from.y + 0.5 * G * t * t) / t;
-    return out.set((dx / dist) * speed * 1.03, vy, (dz / dist) * speed * 1.03);
+    out.set((dx / dist) * speed, vy, (dz / dist) * speed);
+    return this.refine(from, to, out);
   }
 
   /**
@@ -808,7 +878,7 @@ export class VolleyballSim {
   private humanCanHit() {
     const b = this.ball;
     if (!b.inPlay || b.held || this.humanCooldown > 0 || this.phase !== "rally") return false;
-    if (b.lastHitter === this.human && b.lastKind !== "block" && b.touchTeam === this.human.team) return false;
+    if (b.lastHitter === this.human && b.lastKind !== "block" && b.touchTeam === this.human.team && !this.solo(this.human.team)) return false;
     if (b.pos.x * this.side(this.human.team) < -0.35) return false; // over on their side
     return this.humanContactDistance() <= this.humanReach();
   }
@@ -836,11 +906,190 @@ export class VolleyballSim {
     return out;
   }
 
+  /** Floor point the crosshair points at on our own side (for aimed passes / sets). */
+  private ownAimPoint(out: THREE.Vector3, eye: THREE.Vector3) {
+    lookDirection(_look);
+    const s = this.side(this.human.team);
+    const t = _look.y < -0.05 ? -(eye.y - BALL_R) / _look.y : 6;
+    out.copy(eye).addScaledVector(_look, Math.min(t, 12));
+    out.x = s * clamp(out.x * s, 0.9, VB_COURT.halfLength - 0.5);
+    out.z = clamp(out.z, -VB_COURT.halfWidth + 0.4, VB_COURT.halfWidth - 0.4);
+    out.y = 0;
+    return out;
+  }
+
+  private eye(out = new THREE.Vector3()) {
+    const h = this.human;
+    return out.set(h.pos.x, h.pos.y + playerRuntime.eyeHeight, h.pos.z);
+  }
+
+  /** Teammate inside a narrow cone around the crosshair, if any. */
+  private lookedAtTeammate(h: VAthlete) {
+    lookDirection(_look);
+    const fl = Math.hypot(_look.x, _look.z) || 1;
+    let best: VAthlete | null = null;
+    let bestDot = 0.93;
+    for (const m of this.team(h.team)) {
+      if (m === h) continue;
+      const to = _v.copy(m.pos).sub(h.pos).setY(0);
+      const d = to.length();
+      if (d < 0.5) continue;
+      const dot = (to.x * _look.x + to.z * _look.z) / (d * fl);
+      if (dot > bestDot) {
+        bestDot = dot;
+        best = m;
+      }
+    }
+    return best;
+  }
+
+  /** Raises an arc's apex until it clears the tape. */
+  private clearingArc(from: THREE.Vector3, to: THREE.Vector3, apex: number) {
+    let vel = this.arcVelocity(from, to, apex);
+    if (Math.sign(from.x) === Math.sign(to.x) || Math.abs(vel.x) < 0.3) return vel;
+    for (let i = 0; i < 10; i++) {
+      const tc = Math.abs(from.x) / Math.abs(vel.x);
+      const y = from.y + vel.y * tc - 0.5 * G * tc * tc;
+      if (y > this.netTop + 0.2) break;
+      apex += 0.25;
+      vel = this.arcVelocity(from, to, apex);
+    }
+    return vel;
+  }
+
+  /**
+   * What the player's contact would do right now. Shared by the real hit and
+   * the aim preview (`dry` = no randomness, no side effects).
+   */
+  planHit(button: "hit" | "pass", charge: number, from: THREE.Vector3, dry: boolean): HitPlan {
+    const h = this.human;
+    const b = this.ball;
+    const ab = h.ability;
+    const eye = this.eye();
+    const os = this.side(this.other(h.team));
+    const s = this.side(h.team);
+    const nextTouch = b.touchTeam === h.team && b.inPlay ? b.touches + 1 : 1;
+    const plan: HitPlan = { kind: "attack", vel: new THREE.Vector3(), special: null, wobble: 0, ability: null, intended: null, label: "" };
+    const float = ab?.armed && ab.def.id === "float";
+    const thunder = ab?.armed && ab.def.id === "thunder";
+
+    if (button === "hit" || (nextTouch >= 3 && this.cfg.modeId !== "spike-practice")) {
+      const target = this.aimPoint(new THREE.Vector3(), eye);
+      const airborne = !playerRuntime.grounded;
+      const spike = button === "hit" && airborne && from.y > this.netTop + 0.05 && Math.abs(from.x) < 4.5;
+      if (spike && charge < 0.18) {
+        // Tip: soft, just over the block into the short zone.
+        target.x = os * clamp(Math.abs(target.x), 1.2, 3.4);
+        plan.vel = this.clearingArc(from, target, Math.max(this.netTop + 0.55, from.y + 0.15));
+        plan.kind = "attack";
+        plan.label = "Tip";
+      } else if (spike) {
+        let sp = THREE.MathUtils.lerp(12.5, 21, charge) * h.factors.shooting;
+        if (h.hotHand > 0) {
+          sp *= 1.2;
+          plan.special = "hot";
+        }
+        if (thunder) {
+          sp *= 1.35;
+          plan.special = "thunder";
+          plan.ability = "thunder";
+        }
+        if (!plan.special && this.abilityActive(h, "skyspike")) {
+          sp *= 1.1;
+          plan.special = "sky";
+        }
+        plan.vel = this.spikeVelocity(from, target, sp);
+        plan.kind = "spike";
+        plan.label = charge > 0.85 ? "Full spike" : "Spike";
+      } else {
+        // Standing hit / free ball: charge flattens the arc.
+        const apex = Math.max(from.y + 0.2, THREE.MathUtils.lerp(this.netTop + 2.4, this.netTop + 0.7, charge));
+        plan.vel = this.clearingArc(from, target, apex);
+        plan.kind = button === "pass" ? "over" : "attack";
+        plan.label = button === "pass" ? "Free ball" : charge > 0.6 ? "Drive" : "Lob";
+      }
+      if (float && !plan.ability) {
+        plan.special = "float";
+        plan.wobble = plan.kind === "spike" ? 3.4 : 3;
+        plan.ability = "float";
+      }
+      return plan;
+    }
+
+    // Pass / set: to the teammate in the crosshair, otherwise to the floor spot aimed at.
+    const perfect = this.abilityActive(h, "magnet") || this.abilityActive(h, "perfectset");
+    const mate = this.lookedAtTeammate(h);
+    const set = nextTouch === 2;
+    const to = new THREE.Vector3();
+    if (this.solo(h.team)) {
+      // 1v1: play it to yourself, a step closer to the net.
+      to.set(s * clamp(Math.abs(h.pos.x) - 1.0, 0.9, VB_COURT.halfLength - 1), 2.4, clamp(h.pos.z, -4, 4));
+    } else if (mate) {
+      if (set) to.set(s * 1.1, 2.6, clamp(mate.pos.z, -3.8, 3.8));
+      else to.set(s * clamp(Math.abs(mate.pos.x), 1.2, 3.5), 2.4, clamp(mate.pos.z, -4, 4));
+    } else {
+      this.ownAimPoint(to, eye);
+      to.y = set ? 2.6 : 2.4;
+    }
+    if (!dry && !perfect) {
+      const err = 0.3 * (1 - h.factors.passing * 0.3);
+      to.x += rand(-err, err);
+      to.z += rand(-err, err);
+    }
+    const apex = Math.max(THREE.MathUtils.lerp(3.4, 5.4, charge), from.y + 0.9);
+    plan.vel = this.arcVelocity(from, to, apex);
+    plan.kind = set ? "set" : "pass";
+    plan.intended = mate;
+    plan.label = this.solo(h.team) ? "Self-set" : `${set ? "Set" : "Bump"}${mate ? ` → ${mate.name}` : ""}`;
+    if (this.solo(h.team)) plan.intended = h;
+    plan.target = to;
+    return plan;
+  }
+
+  private executeHit(button: "hit" | "pass", charge: number) {
+    const h = this.human;
+    const b = this.ball;
+    const plan = this.planHit(button, charge, b.pos.clone(), false);
+    if (plan.ability) this.consumeArmed(h);
+    if (plan.special === "hot") h.hotHand = 0;
+    const ok = this.touch(h, plan.kind, plan.vel, { special: plan.special, wobble: plan.wobble, intended: plan.intended });
+    if (ok && plan.kind === "spike" && this.cfg.modeId === "spike-practice") this.practice.attempts++;
+    if (ok && plan.kind === "spike" && charge > 0.85) {
+      CameraEffects.impulse(0.12);
+      AudioManager.play("impact", 1, b.pos);
+    }
+    if (ok && (plan.kind === "set" || plan.kind === "pass") && plan.intended) {
+      const mate = plan.intended;
+      if (plan.target) mate.target.set(plan.target.x, 0, plan.target.z);
+      this.receiver[h.team] = mate;
+      if (plan.kind === "set" && this.abilityActive(h, "perfectset")) mate.hotHand = 6;
+    }
+    this.humanCooldown = 0.3;
+  }
+
+  /** Per-button hold state for the charge-and-release controls. */
+  private buttons: Record<"hit" | "pass", { held: boolean; charge: number; prevD: number; buffer: number; bufCharge: number; heldTime: number }> = {
+    hit: { held: false, charge: 0, prevD: Infinity, buffer: 0, bufCharge: 0, heldTime: 0 },
+    pass: { held: false, charge: 0, prevD: Infinity, buffer: 0, bufCharge: 0, heldTime: 0 },
+  };
+  /** Where the current charge would send the ball (aim preview). */
+  aimPreview: { pos: THREE.Vector3; net: boolean; kind: "hit" | "pass" | "serve"; label: string } | null = null;
+  private previewTimer = 0;
+
+  /** 0–1 charge of whatever the player is winding up (for HUD + hands). */
+  get humanCharge() {
+    if (this.serveCharging) return this.serveCharge;
+    return Math.max(this.buttons.hit.held ? this.buttons.hit.charge : 0, this.buttons.pass.held ? this.buttons.pass.charge : 0);
+  }
+
   private humanInput(dt: number) {
     const h = this.human;
     const b = this.ball;
     const live = this.phase === "rally" || this.phase === "serve";
-    if (!live) return;
+    if (!live) {
+      this.buttons.hit.held = this.buttons.pass.held = false;
+      return;
+    }
 
     // ---- Serve
     if (this.phase === "serve" && this.server === h && b.held === h) {
@@ -856,21 +1105,129 @@ export class VolleyballSim {
     }
 
     // ---- Block (automatic while airborne at the net)
-    if (b.inPlay && !playerRuntime.grounded) this.tryBlock(h);
+    if (b.inPlay && (!playerRuntime.grounded || this.abilityActive(h, "wall"))) this.tryBlock(h);
 
-    const canHit = this.humanCanHit();
-    if (InputManager.wasPressed("primary") && canHit) {
-      this.humanAttack();
-      return;
-    }
-    if (InputManager.wasPressed("pass")) {
-      if (canHit) this.humanPass();
-      else if (b.touchTeam === h.team || b.lastTeam === h.team || this.cfg.modeId === "spike-practice") {
-        this.callUntil = this.time + 2.5;
-        AudioManager.ui_("select");
-        getMatch().toast({ kind: "info", title: "Set me!" });
+    // ---- Hit / pass: hold while the ball comes, release to play it.
+    // Holding through: contact happens automatically at the closest point.
+    for (const btn of ["hit", "pass"] as const) {
+      const action = btn === "hit" ? "primary" : "pass";
+      const st = this.buttons[btn];
+      if (InputManager.wasPressed(action)) {
+        st.held = true;
+        st.charge = 0;
+        st.heldTime = 0;
+        st.prevD = Infinity;
+      }
+      if (st.held) {
+        st.charge = Math.min(1, st.charge + dt / 0.75);
+        st.heldTime += dt;
+        const canHit = this.humanCanHit();
+        const d = canHit ? this.humanContactDistance() : Infinity;
+        if (!InputManager.isDown(action)) {
+          st.held = false;
+          if (canHit) this.executeHit(btn, st.charge);
+          else {
+            st.buffer = this.time + 0.22;
+            st.bufCharge = st.charge;
+            // Quick tap with no ball nearby: call for a set.
+            const near = b.inPlay && b.pos.distanceTo(h.pos) < 3.5;
+            if (btn === "pass" && st.heldTime < 0.3 && !near && (b.touchTeam === h.team || b.lastTeam === h.team || this.cfg.modeId === "spike-practice")) {
+              st.buffer = 0;
+              this.callUntil = this.time + 2.5;
+              AudioManager.ui_("select");
+              getMatch().toast({ kind: "info", title: "Set me!" });
+            }
+          }
+        } else if (canHit && (d > st.prevD + 0.02 || b.pos.y <= this.idealContactY(btn))) {
+          st.held = false;
+          this.executeHit(btn, st.charge);
+        }
+        st.prevD = d;
+      }
+      if (st.buffer > this.time && this.humanCanHit()) {
+        st.buffer = 0;
+        this.executeHit(btn, st.bufCharge);
       }
     }
+  }
+
+  /** Height where a held button makes contact automatically: high for hits, waist / forehead for passes. */
+  private idealContactY(btn: "hit" | "pass") {
+    const h = this.human;
+    const top = h.pos.y + playerRuntime.eyeHeight;
+    if (btn === "hit") return top + 0.3;
+    const b = this.ball;
+    // A ball coming in high gets set overhead, otherwise bumped low.
+    return b.pos.y > top + 0.4 && b.vel.y > -6 ? top + 0.15 : h.pos.y + 1.0;
+  }
+
+  /** Recomputes the aim preview marker a few times per second. */
+  private updateAimPreview(dt: number) {
+    this.previewTimer -= dt;
+    if (this.previewTimer > 0) return;
+    this.previewTimer = 0.05;
+    const h = this.human;
+    const b = this.ball;
+    let plan: { vel: THREE.Vector3; from: THREE.Vector3; kind: "hit" | "pass" | "serve"; label: string } | null = null;
+    if (this.serveCharging && b.held === h) {
+      const sp = this.planServe(this.serveCharge, true);
+      plan = { vel: sp.vel, from: sp.from, kind: "serve", label: "Serve" };
+    } else {
+      for (const btn of ["hit", "pass"] as const) {
+        const st = this.buttons[btn];
+        if (!st.held) continue;
+        // Contact point: the ball if it's close, otherwise in front of the player.
+        const from = b.inPlay && !b.held && this.humanContactDistance() < 2.2
+          ? b.pos.clone()
+          : this.eye().addScaledVector(_v.set(-Math.sin(playerRuntime.yaw), 0, -Math.cos(playerRuntime.yaw)), 0.4).add(_w.set(0, playerRuntime.grounded ? -0.35 : 0.45, 0));
+        const p = this.planHit(btn, st.charge, from, true);
+        plan = { vel: p.vel, from, kind: btn, label: p.label };
+      }
+    }
+    if (!plan) {
+      this.aimPreview = null;
+      return;
+    }
+    const p = plan.from.clone();
+    const v = plan.vel.clone();
+    let net = false;
+    for (let i = 0; i < 240; i++) {
+      const px = p.x;
+      this.integrate(p, v, 1 / 60, 0, 0);
+      if (Math.sign(px) !== Math.sign(p.x) && p.y < this.netTop + BALL_R && Math.abs(p.z) < NET_HALF + 0.3) {
+        net = true;
+        p.x = 0;
+        break;
+      }
+      if (p.y <= BALL_R) break;
+    }
+    this.aimPreview = { pos: p.setY(0), net, kind: plan.kind, label: plan.label };
+  }
+
+  private planServe(charge: number, dry: boolean) {
+    const h = this.human;
+    const eye = this.eye();
+    const from = eye.clone().addScaledVector(_v.set(-Math.sin(playerRuntime.yaw), 0, -Math.cos(playerRuntime.yaw)), 0.4);
+    from.y += 0.35;
+    const target = this.aimPoint(new THREE.Vector3(), eye);
+    const os = this.side(this.other(h.team));
+    target.x = os * clamp(target.x * os, 0.5, VB_COURT.halfLength + 2.5);
+    const ab = h.ability;
+    let special: VBall["special"] = null;
+    let wobble = 0;
+    // Power → flatter, faster serve (riskier at the net).
+    let hs = THREE.MathUtils.lerp(10.5, 17.5, Math.pow(charge, 1.2)) * h.factors.shooting;
+    if (ab?.armed && ab.def.id === "thunder") {
+      hs *= 1.3;
+      special = "thunder";
+    } else if (ab?.armed && ab.def.id === "float") {
+      special = "float";
+      wobble = 4;
+    }
+    // Gentle serves float high and safe; full power is flat and fast — both clear the tape.
+    const vel = charge < 0.35 ? this.arcVelocity(from, target, this.netTop + THREE.MathUtils.lerp(3.2, 2.0, charge / 0.35)) : this.serveDrive(from, target, hs);
+    void dry;
+    return { from, vel, special, wobble };
   }
 
   private humanServe() {
@@ -878,157 +1235,32 @@ export class VolleyballSim {
     const charge = this.serveCharge;
     this.serveCharging = false;
     this.serveCharge = 0;
-    const from = handPosition(new THREE.Vector3(), 0.6);
-    from.y += 0.35;
-    const target = this.aimPoint(new THREE.Vector3(), new THREE.Vector3(h.pos.x, h.pos.y + playerRuntime.eyeHeight, h.pos.z));
-    // Keep serves roughly in play range; the player still aims.
-    target.x = clamp(target.x, 0.5, VB_COURT.halfLength + 2.5);
-    const ab = h.ability;
-    let special: VBall["special"] = null;
-    let wobble = 0;
-    // Power → flatter, faster serve (riskier at the net).
-    let hs = THREE.MathUtils.lerp(10.5, 17.5, Math.pow(charge, 1.2)) * h.factors.shooting;
-    if (ab?.armed && ab.def.id === "thunder") {
-      hs *= 1.4;
-      special = "thunder";
-      this.consumeArmed(h);
-    } else if (ab?.armed && ab.def.id === "float") {
-      special = "float";
-      wobble = 5;
-      this.consumeArmed(h);
-    }
-    const vel = this.driveVelocity(from, target, hs);
-    // Always give at least a gentle arc so slow serves clear the net.
-    const minVy = charge < 0.4 ? 5.2 : 0;
-    if (vel.y < minVy) {
-      const arc = this.arcVelocity(from, target, this.netTop + 2.4);
-      vel.copy(arc);
-    }
-    b_pos_copy(this.ball, from);
-    this.touch(h, "serve", vel, { special, wobble });
+    const sp = this.planServe(charge, false);
+    if (sp.special) this.consumeArmed(h);
+    b_pos_copy(this.ball, sp.from);
+    this.touch(h, "serve", sp.vel, { special: sp.special, wobble: sp.wobble });
     this.phase = "rally";
     this.humanCooldown = 0.3;
+    this.aimPreview = null;
     CameraEffects.impulse(0.06 + charge * 0.1);
   }
 
-  private humanAttack() {
-    const h = this.human;
-    const b = this.ball;
-    const eye = new THREE.Vector3(h.pos.x, h.pos.y + playerRuntime.eyeHeight, h.pos.z);
-    const target = this.aimPoint(new THREE.Vector3(), eye);
-    const spike = this.isSpikeable();
-    const ab = h.ability;
-    let special: VBall["special"] = null;
-    let wobble = 0;
-    let vel: THREE.Vector3;
-    if (spike) {
-      let sp = rand(16, 19) * h.factors.shooting;
-      if (h.hotHand > 0) {
-        sp *= 1.2;
-        special = "hot";
-        h.hotHand = 0;
-      }
-      if (ab?.armed && ab.def.id === "thunder") {
-        sp *= 1.45;
-        special = "thunder";
-        this.consumeArmed(h);
-      } else if (ab?.armed && ab.def.id === "float") {
-        special = "float";
-        wobble = 4;
-        this.consumeArmed(h);
-      }
-      vel = this.spikeVelocity(b.pos, target, sp);
-      this.touch(h, "spike", vel, { special, wobble });
-      if (this.cfg.modeId === "spike-practice") this.practice.attempts++;
-    } else {
-      // Controlled shot over the net.
-      const apex = Math.max(this.netTop + 1.3, b.pos.y + 0.9);
-      vel = this.arcVelocity(b.pos, target, apex);
-      if (ab?.armed && ab.def.id === "float") {
-        special = "float";
-        wobble = 3.5;
-        this.consumeArmed(h);
-      }
-      this.touch(h, "attack", vel, { special, wobble });
-    }
-    this.humanCooldown = 0.3;
-  }
-
-  private humanPass() {
-    const h = this.human;
-    const b = this.ball;
-    const nextTouch = b.touchTeam === h.team ? b.touches + 1 : 1;
-    const perfect = this.abilityActive(h, "magnet") || this.abilityActive(h, "perfectset");
-    if (nextTouch >= 3 && this.cfg.modeId !== "spike-practice") {
-      // Third contact: it has to go over — a safe free ball to the aim point.
-      const eye = new THREE.Vector3(h.pos.x, h.pos.y + playerRuntime.eyeHeight, h.pos.z);
-      const target = this.aimPoint(new THREE.Vector3(), eye);
-      target.x = clamp(target.x * this.side(this.other(h.team)), 2, 8) * this.side(this.other(h.team));
-      target.z = clamp(target.z, -4, 4);
-      this.touch(h, "over", this.arcVelocity(b.pos, target, Math.max(this.netTop + 2, b.pos.y + 1.2)));
-      this.humanCooldown = 0.3;
-      return;
-    }
-    const mate = this.pickTeammate(h);
-    const s = this.side(h.team);
-    const err = perfect ? 0 : 0.35;
-    let to: THREE.Vector3;
-    let apex: number;
-    let kind: "pass" | "set" = "pass";
-    if (mate) {
-      if (nextTouch === 2) {
-        // Set: to the attacker's hitting spot near the net.
-        kind = "set";
-        to = new THREE.Vector3(s * 1.1, 2.6, clamp(mate.pos.z, -3.8, 3.8));
-        apex = 4.4;
-        if (this.abilityActive(h, "perfectset")) mate.hotHand = 6;
-      } else {
-        to = new THREE.Vector3(s * clamp(Math.abs(mate.pos.x), 1.2, 3.5), 2.4, clamp(mate.pos.z, -4, 4));
-        apex = 4.0;
-      }
-    } else {
-      to = new THREE.Vector3(s * 1.6, 2.4, 0);
-      apex = 4.2;
-    }
-    to.x += rand(-err, err);
-    to.z += rand(-err, err);
-    this.touch(h, kind, this.arcVelocity(b.pos, to, Math.max(apex, b.pos.y + 1.2)), { intended: mate });
-    if (mate) {
-      mate.target.set(to.x, 0, to.z);
-      this.receiver[h.team] = mate;
-    }
-    this.humanCooldown = 0.3;
-  }
-
-  private pickTeammate(h: VAthlete) {
-    lookDirection(_look);
-    const fl = Math.hypot(_look.x, _look.z) || 1;
-    let best: VAthlete | null = null;
-    let bestScore = -Infinity;
-    for (const m of this.team(h.team)) {
-      if (m === h) continue;
-      const to = _v.copy(m.pos).sub(h.pos).setY(0);
-      const d = to.length();
-      if (d < 0.5) continue;
-      const dot = (to.x * _look.x + to.z * _look.z) / (d * fl);
-      const score = dot * 3 - d * 0.1 + (m.role === "setter" ? 0.8 : 0);
-      if (score > bestScore) {
-        bestScore = score;
-        best = m;
-      }
-    }
-    return best;
+  /** Debug / tests: perform a contact right now. */
+  debugHumanHit(button: "hit" | "pass", charge: number) {
+    if (this.humanCanHit()) this.executeHit(button, charge);
   }
 
   private tryBlock(a: VAthlete) {
     const b = this.ball;
     if (!b.inPlay || b.lastTeam === a.team || b.lastTeam === null) return;
     if (b.lastKind !== "spike" && b.lastKind !== "attack") return;
-    if (b.special === "thunder" || b.special === "hot") return; // unblockable
+    if (b.special === "thunder" || b.special === "hot" || b.special === "sky") return; // unblockable
     const s = this.side(a.team);
     if (Math.abs(a.pos.x) > 1.3 || b.pos.x * s < -0.6 || b.pos.x * s > 0.6) return;
     const wall = this.abilityActive(a, "wall");
-    const handsY = a.isHuman ? a.pos.y + playerRuntime.eyeHeight + 0.45 : a.pos.y + 2.25 * (a.character.appearance.height / 1.75) + a.airY;
+    let handsY = a.isHuman ? a.pos.y + playerRuntime.eyeHeight + 0.45 : a.pos.y + 2.25 * (a.character.appearance.height / 1.75) + a.airY;
+    // The Wall: a huge block even from a standing jump-less position.
+    if (wall) handsY = Math.max(handsY, this.netTop + 0.75);
     if (b.pos.y < this.netTop - 0.1) return;
     const reach = wall ? 1.9 : a.isHuman ? 0.75 : 0.6;
     const dz = Math.abs(b.pos.z - a.pos.z);
@@ -1221,7 +1453,7 @@ export class VolleyballSim {
       let best: VAthlete | null = null;
       let bestScore = Infinity;
       for (const a of this.team(t)) {
-        if (b.lastHitter === a && b.touchTeam === t && !b.lastWasBlock) continue; // can't touch twice
+        if (b.lastHitter === a && b.touchTeam === t && !b.lastWasBlock && !this.solo(t)) continue; // can't touch twice
         const d = Math.hypot(a.pos.x - cp.p.x, a.pos.z - cp.p.z);
         const score = a.isHuman ? d - 0.9 : d; // the human gets balls in their zone
         if (score < bestScore) {
@@ -1391,8 +1623,8 @@ export class VolleyballSim {
     const b = this.ball;
     const s = this.side(a.team);
     if (b.pos.x * s < 0.05) return;
-    if (b.lastHitter === a && b.touchTeam === a.team && !b.lastWasBlock) return;
-    if (b.lastTeam === a.team && b.lastKind === "block" && b.lastHitter === a) return;
+    if (b.lastHitter === a && b.touchTeam === a.team && !b.lastWasBlock && !this.solo(a.team)) return;
+    if (b.lastTeam === a.team && b.lastKind === "block" && b.lastHitter === a && !this.solo(a.team)) return;
     // Only the assigned player plays the ball (others can still save a ball right on them).
     const assigned = this.receiver[a.team] === a;
     if (!assigned && b.pos.y > 1.6) return;
@@ -1415,8 +1647,8 @@ export class VolleyballSim {
 
     // Receiving an opponent's Thunder / Float ball: shank chance.
     let shank = this.skill.shank;
-    if (b.special === "thunder") shank += 0.5;
-    if (b.special === "float") shank += 0.35;
+    if (b.special === "thunder") shank += 0.3;
+    if (b.special === "float") shank += 0.25;
     if (b.lastTeam === opp && Math.random() < shank) {
       const wild = new THREE.Vector3(rand(-4, 4) + s * 2, rand(2, 6), rand(-5, 5));
       this.touch(a, "pass", wild);
@@ -1432,8 +1664,22 @@ export class VolleyballSim {
       return;
     }
     // First touch: pass to the setter spot (or the human setter if they're the setter).
-    const setter = this.team(a.team).find((m) => m.role === "setter" && m !== a) ?? this.team(a.team).find((m) => m !== a) ?? null;
-    const spot = new THREE.Vector3(s * 1.5, 2.3, setter ? clamp(setter.home.z, -3, 3) : 0);
+    let setter: VAthlete | null = this.team(a.team).find((m) => m.role === "setter" && m !== a) ?? null;
+    if (!setter) {
+      // Whoever is nearest the setting spot (the player only if they are actually near it).
+      let best = Infinity;
+      for (const m of this.team(a.team)) {
+        if (m === a) continue;
+        const d = Math.hypot(m.pos.x - s * 1.5, m.pos.z) + (m.isHuman ? 2.5 : 0);
+        if (d < best) {
+          best = d;
+          setter = m;
+        }
+      }
+    }
+    const spot = this.solo(a.team)
+      ? new THREE.Vector3(s * clamp(Math.abs(a.pos.x) - 1.5, 1.5, 6), 2.3, clamp(a.pos.z, -3, 3))
+      : new THREE.Vector3(s * 1.5, 2.3, setter ? clamp(setter.home.z, -3, 3) : 0);
     const e = this.skill.passError;
     spot.x += rand(-e, e) * 0.6;
     spot.z += rand(-e, e);
@@ -1456,6 +1702,7 @@ export class VolleyballSim {
       const pool = hitters.length ? hitters : ai;
       attacker = pool[Math.floor(Math.random() * pool.length)] ?? (humanMate && humanClose ? h : null);
     }
+    if (!attacker && this.solo(a.team)) attacker = a;
     if (!attacker) return this.aiAttack(a);
     const perfect = attacker.isHuman && (this.abilityActive(h, "perfectset") || this.callUntil > this.time);
     const e = perfect ? 0.1 : this.skill.passError * 0.5;
@@ -1510,18 +1757,42 @@ export class VolleyballSim {
   private aiServe(a: VAthlete) {
     const b = this.ball;
     const os = this.side(this.other(a.team));
-    const target = new THREE.Vector3(os * rand(3, 8), BALL_R, rand(-3.8, 3.8));
-    let vel: THREE.Vector3;
-    if (Math.random() < this.skill.serveError) {
-      // Serve error: into the net or long.
-      if (Math.random() < 0.5) target.x = os * 0.2;
-      else target.x = os * rand(9.6, 11);
+    const target = new THREE.Vector3(os * rand(3, 8.2), BALL_R, rand(-3.8, 3.8));
+    const error = Math.random() < this.skill.serveError;
+    if (error) {
+      // Serve error: long or wide (rarely the net).
+      if (Math.random() < 0.6) target.x = os * rand(9.5, 10.5);
+      else target.z = Math.sign(target.z || 1) * rand(4.8, 5.6);
     }
-    if (Math.random() < 0.5) vel = this.arcVelocity(b.pos, target, this.netTop + rand(2.2, 3.6));
-    else vel = this.driveVelocity(b.pos, target, rand(11, 14));
-    if (vel.y < 2.5) vel = this.arcVelocity(b.pos, target, this.netTop + 1.6);
+    const vel = Math.random() < 0.5 ? this.arcVelocity(b.pos, target, this.netTop + rand(2.2, 3.6)) : this.serveDrive(b.pos, target, rand(11, 14.5));
     this.touch(a, "serve", vel);
     this.phase = "rally";
+  }
+
+  /** Height at which a ball launched with `vel` crosses the net plane (null if it doesn't). */
+  private netCrossY(from: THREE.Vector3, vel: THREE.Vector3) {
+    const p = _tp.copy(from);
+    const v = _tv.copy(vel);
+    for (let i = 0; i < 400; i++) {
+      const px = p.x;
+      this.integrate(p, v, 1 / 100, 0, 0);
+      if (Math.sign(px) !== Math.sign(p.x)) return p.y;
+      if (p.y < 0) return null;
+    }
+    return null;
+  }
+
+  /** Flat, fast serve that still clears the tape (lifted just enough if needed). */
+  serveDrive(from: THREE.Vector3, to: THREE.Vector3, speed: number) {
+    let vel = this.driveVelocity(from, to, speed);
+    let y = this.netCrossY(from, vel);
+    let apex = this.netTop + 0.6;
+    for (let i = 0; i < 12 && (y === null || y < this.netTop + 0.18); i++) {
+      vel = this.arcVelocity(from, to, apex);
+      y = this.netCrossY(from, vel);
+      apex += 0.3;
+    }
+    return vel;
   }
 
   // ---------------------------------------------------------------- spike practice
@@ -1641,6 +1912,35 @@ export class VolleyballSim {
     }, 400);
   }
 
+  /** First-person arm poses from the current situation. */
+  private updateHands() {
+    const h = this.human;
+    const b = this.ball;
+    fpHands.sleeve = VB_TEAM_COLORS[h.team];
+    const ab = h.ability;
+    fpHands.glowColor = ab?.def.color ?? "#ffffff";
+    fpHands.glow = ab && (ab.armed || ab.active) ? 1 : h.hotHand > 0 ? 0.6 : 0;
+    if (h.hotHand > 0 && !(ab?.armed || ab?.active)) fpHands.glowColor = "#ffd23f";
+    if (b.held === h) {
+      fpHands.grip = b.pos;
+      fpHands.gripHand = "left";
+      fpHands.base = this.serveCharging ? "charge" : "toss";
+      fpHands.charge = this.serveCharge;
+      return;
+    }
+    fpHands.grip = null;
+    const hit = this.buttons.hit;
+    const pass = this.buttons.pass;
+    if (hit.held) {
+      fpHands.base = "charge";
+      fpHands.charge = hit.charge;
+    } else if (pass.held) {
+      const high = b.inPlay && b.pos.y > h.pos.y + playerRuntime.eyeHeight - 0.25 && this.humanContactDistance() < 2.5;
+      fpHands.base = high || (b.touchTeam === h.team && b.touches === 1) ? "set" : "bump";
+    } else if (!playerRuntime.grounded && Math.abs(h.pos.x) < 1.5) fpHands.base = "block";
+    else fpHands.base = "ready";
+  }
+
   private publish(dt: number) {
     const m = getMatch();
     const h = this.human;
@@ -1652,10 +1952,11 @@ export class VolleyballSim {
     const passLabel = nextTouch >= 3 && this.cfg.modeId !== "spike-practice" ? "Free ball over" : nextTouch === 2 ? "Set" : "Bump";
     const ab = h.ability;
     m.patch({
-      charge: serving && this.serveCharging ? this.serveCharge : 0,
+      charge: Math.round(this.humanCharge * 40) / 40,
       nearBall: canHit,
       hasBall: serving,
     });
+    this.updateHands();
     if (ab) {
       m.patch({
         abilityName: ab.def.name,
@@ -1672,18 +1973,24 @@ export class VolleyballSim {
     this.uiTimer = 0;
     const s = getSettings().bindings;
     const k = (c: string) => c.replace(/^Key/, "").replace("ShiftLeft", "Shift");
+    const preview = this.aimPreview;
     const hints: Array<[string, string]> = serving
-      ? [[`LMB / ${k(s.shoot)} (hold)`, "Serve — aim with crosshair"]]
-      : canHit
+      ? [[`LMB / ${k(s.shoot)} (hold)`, "Serve — longer = harder"]]
+      : preview && preview.kind !== "serve"
         ? [
-            [`LMB / ${k(s.shoot)}`, spike ? "SPIKE!" : "Hit over"],
-            [`RMB / ${k(s.pass)}`, passLabel],
+            ["Release", preview.net ? "Into the net!" : preview.label],
+            ["Hold", "More power / higher"],
           ]
-        : [
-            [`RMB / ${k(s.pass)}`, "Call for set"],
-            [k(s.jump), "Jump / block"],
-            [k(s.sprint), "Sprint"],
-          ];
+        : canHit
+          ? [
+              [`LMB / ${k(s.shoot)}`, spike ? "SPIKE! (hold = harder, tap = tip)" : "Hit over"],
+              [`RMB / ${k(s.pass)}`, passLabel],
+            ]
+          : [
+              [`Hold LMB / ${k(s.shoot)}`, "Wind up a hit"],
+              [`Hold RMB / ${k(s.pass)}`, "Pass where you look · tap = call"],
+              [k(s.jump), "Jump / block"],
+            ];
     const practice = this.cfg.modeId === "spike-practice";
     m.patch({
       score: practice ? (m.score[0] === this.practice.points ? m.score : [this.practice.points, 0]) : m.score[0] === this.score[0] && m.score[1] === this.score[1] ? m.score : [this.score[0], this.score[1]],

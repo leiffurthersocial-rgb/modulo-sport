@@ -3,6 +3,10 @@
 import { useEffect, useMemo, useRef } from "react";
 import { BallCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
+import { ballLeatherMaps } from "@/game/environment/materials";
+import { useDebug } from "@/stores/debugStore";
+
+const LEATHER_SCALE = new THREE.Vector2(0.6, 0.6);
 import { Groups } from "@/game/core/physicsGroups";
 import type { BallSpec } from "../types";
 import type { HandballSim } from "./HandballSim";
@@ -35,6 +39,8 @@ function ballTexture(colors: [string, string]) {
 }
 
 export function HandballBall({ sim, spec }: { sim: HandballSim; spec: BallSpec }) {
+  const greybox = useDebug((d) => d.greybox);
+  const leather = useMemo(() => ballLeatherMaps(), []);
   const body = useRef<RapierRigidBody>(null);
   const texture = useMemo(() => ballTexture(spec.colors), [spec.colors]);
   const lastSound = useRef(0);
@@ -78,7 +84,7 @@ export function HandballBall({ sim, spec }: { sim: HandballSim; spec: BallSpec }
       />
       <mesh castShadow>
         <sphereGeometry args={[spec.radius, 28, 18]} />
-        <meshStandardMaterial map={texture} roughness={0.55} />
+        <meshStandardMaterial map={greybox ? null : texture} color={greybox ? "#b8b8b8" : "#ffffff"} normalMap={greybox ? null : leather.normalMap} normalScale={LEATHER_SCALE} roughnessMap={greybox ? null : leather.roughnessMap} roughness={0.65} key={greybox ? "g" : "t"} />
       </mesh>
     </RigidBody>
     </>

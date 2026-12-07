@@ -6,6 +6,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from "@react-three/rapier";
 import type { Collider, KinematicCharacterController } from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
+import { FirstPersonHands } from "./FirstPersonHands";
 import { InputManager } from "@/game/core/InputManager";
 import { AudioManager } from "@/game/core/audio/AudioManager";
 import { CameraEffects } from "@/game/core/CameraEffects";
@@ -224,6 +225,8 @@ export function PlayerController({ spawn, spawnYaw, bodyHeight, factors, jumpEna
   }, -30);
 
   return (
+    <>
+    <FirstPersonHands />
     <RigidBody ref={body} type="kinematicPosition" colliders={false} position={spawn} enabledRotations={[false, false, false]}>
       <CapsuleCollider
         args={[capsuleHalf, RADIUS]}
@@ -237,5 +240,6 @@ export function PlayerController({ spawn, spawnYaw, bodyHeight, factors, jumpEna
         }}
       />
     </RigidBody>
+    </>
   );
 }

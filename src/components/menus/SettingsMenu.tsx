@@ -137,6 +137,7 @@ export function SettingsMenu({ overlay }: { overlay?: boolean }) {
           {tab === "accessibility" && (
             <>
               <Toggle label="Camera bobbing" note="Subtle head movement while running" value={s.headBob} onChange={(v) => s.set("headBob", v)} />
+              <Toggle label="First-person hands" note="See your own arms and hands" value={s.showHands} onChange={(v) => s.set("showHands", v)} />
               <Toggle label="Reduced motion" note="Disables shake, FOV kicks, slow motion and bobbing" value={s.reducedMotion} onChange={(v) => s.set("reducedMotion", v)} />
               <Toggle label="Slow motion on great goals" value={s.slowMotionGoals} onChange={(v) => s.set("slowMotionGoals", v)} />
             </>

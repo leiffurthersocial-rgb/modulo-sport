@@ -43,7 +43,7 @@ export const volleyballSport: SportDefinition<VolleyballRules> = {
   tagline: "Bump, set, spike.",
   description: "Rally scoring, serving, setting, spiking and blocking at the net — with your own volleyball ability.",
   status: "playable",
-  players: { min: 2, max: 6, default: 4, official: 6 },
+  players: { min: 1, max: 6, default: 4, official: 6 },
   roles: ["setter", "outside", "middle", "opposite", "libero"],
   ball: {
     radius: 0.105,
@@ -65,7 +65,7 @@ export const volleyballSport: SportDefinition<VolleyballRules> = {
       status: "playable",
       options: { teamSize: true, duration: false, difficulty: true, rulesPreset: false, points: true },
       setupNote:
-        "Rally scoring, win by 2. Max 3 touches per side, no player twice in a row. Hold Shoot to serve. Shoot = hit / spike where you aim, Pass = bump / set to a teammate (on the 3rd touch it goes over). Jump at the net to spike and block.",
+        "Rally scoring, win by 2, max 3 touches per side. Hold Shoot or Pass while the ball comes and release to play it — holding longer means a harder hit or a higher pass; keep holding and you hit it at the best moment automatically. The floor marker shows where it will land. In 1v1 you may play all three touches yourself (Pass = set yourself).",
     },
     {
       id: "spike-practice",
@@ -74,15 +74,15 @@ export const volleyballSport: SportDefinition<VolleyballRules> = {
       description: "60 seconds. Your AI setter feeds you perfect sets — jump, spike into the court and chain kills for bonus points.",
       status: "playable",
       options: { teamSize: false, duration: false, difficulty: false, rulesPreset: false },
-      setupNote: "Stand near the net, press Pass (Q) to call for a set, jump (Space) and hit (LMB / F) at the top of the jump. Aim at the open floor.",
+      setupNote: "Stand near the net, tap Pass (Q) to call for a set, hold Shoot while the set comes, jump (Space) and release at the top. Full charge = hard spike, a tap = tip over the block.",
     },
   ],
   defaultRules: { pointsToWinSet: 15, setsToWin: 1, winBy: 2, maxTouches: 3, rotation: true, netHeight: 2.35 },
   controls: [
     { action: "Move / look", keyboard: "W A S D + mouse", touch: "Stick + swipe" },
-    { action: "Serve (hold for power)", keyboard: "Left mouse / F", touch: "Serve" },
-    { action: "Hit / spike where you aim", keyboard: "Left mouse / F", touch: "Hit" },
-    { action: "Bump / set to teammate · call for set", keyboard: "Right mouse / Q", touch: "Set" },
+    { action: "Serve (hold = harder, the marker shows where it lands)", keyboard: "Left mouse / F", touch: "Serve" },
+    { action: "Hit / spike: hold while the ball comes, release to hit (tap = tip)", keyboard: "Left mouse / F", touch: "Hit" },
+    { action: "Bump / set where you look or to the teammate you look at · tap = call for set", keyboard: "Right mouse / Q", touch: "Set" },
     { action: "Jump (spike / block)", keyboard: "Space", touch: "Jump" },
     { action: "Volleyball ability", keyboard: "C", touch: "Ability" },
   ],

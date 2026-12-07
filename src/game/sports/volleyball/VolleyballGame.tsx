@@ -4,6 +4,10 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { CapsuleCollider, CuboidCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
+import { ballLeatherMaps } from "@/game/environment/materials";
+import { useDebug } from "@/stores/debugStore";
+
+const LEATHER_SCALE = new THREE.Vector2(0.6, 0.6);
 import { useApp, getApp } from "@/stores/appStore";
 import { defaultGym } from "@/data/environment/gym.default";
 import { CameraEffects } from "@/game/core/CameraEffects";
@@ -12,6 +16,7 @@ import { AudioManager } from "@/game/core/audio/AudioManager";
 import { Groups } from "@/game/core/physicsGroups";
 import { PlayerController } from "@/game/player/PlayerController";
 import { playerRuntime } from "@/game/player/playerRuntime";
+import { handsReset } from "@/game/player/fpHands";
 import { CharacterRegistry, attributeFactors } from "@/game/characters/CharacterRegistry";
 import { CharacterAvatar, type AvatarPose } from "@/game/characters/CharacterAvatar";
 import { DebugRegistry, type DebugCommand } from "@/game/core/debug/DebugRegistry";
@@ -100,11 +105,17 @@ export function VolleyballGame() {
     w.__player = playerRuntime;
     w.__THREE = THREE;
     w.__abilities = { VOLLEYBALL_ABILITIES, AbilityState };
+    w.__input = InputManager;
     return () => {
       delete w.__sim;
       delete w.__player;
     };
   }, [sim, scene]);
+
+  useEffect(() => {
+    handsReset();
+    return () => handsReset();
+  }, [sim]);
 
   useEffect(() => {
     CameraEffects.clear();
@@ -138,6 +149,7 @@ export function VolleyballGame() {
       <Net sim={sim} />
       <VbBall sim={sim} />
       <LandingMarker sim={sim} />
+      <AimMarker sim={sim} />
       {others.map((a) => (
         <VbAthleteView key={a.id} athlete={a} color={VB_TEAM_COLORS[a.team]} />
       ))}
@@ -255,10 +267,13 @@ const TRAIL = 20;
 function specialColor(s: string | null) {
   if (s === "thunder") return VOLLEYBALL_ABILITIES.thunder.color;
   if (s === "float") return VOLLEYBALL_ABILITIES.float.color;
+  if (s === "sky") return VOLLEYBALL_ABILITIES.skyspike.color;
   return "#ffd23f";
 }
 
 function VbBall({ sim }: { sim: VolleyballSim }) {
+  const greybox = useDebug((d) => d.greybox);
+  const leather = useMemo(() => ballLeatherMaps(), []);
   const R = volleyballSport.ball.radius;
   const ball = useRef<THREE.Mesh>(null);
   const shadow = useRef<THREE.Mesh>(null);
@@ -332,7 +347,7 @@ function VbBall({ sim }: { sim: VolleyballSim }) {
     <>
       <mesh ref={ball} castShadow>
         <sphereGeometry args={[R, 28, 18]} />
-        <meshStandardMaterial map={tex} roughness={0.5} />
+        <meshStandardMaterial map={greybox ? null : tex} color={greybox ? "#b8b8b8" : "#ffffff"} normalMap={greybox ? null : leather.normalMap} normalScale={LEATHER_SCALE} roughnessMap={greybox ? null : leather.roughnessMap} roughness={0.65} key={greybox ? "g" : "t"} />
       </mesh>
       <mesh ref={shadow} rotation-x={-Math.PI / 2} renderOrder={2}>
         <circleGeometry args={[1, 24]} />
@@ -367,6 +382,39 @@ function LandingMarker({ sim }: { sim: VolleyballSim }) {
       <ringGeometry args={[0.32, 0.42, 36]} />
       <meshBasicMaterial transparent depthWrite={false} toneMapped={false} />
     </mesh>
+  );
+}
+
+/** Where your wound-up hit / pass / serve would land: a target reticle on the floor. */
+function AimMarker({ sim }: { sim: VolleyballSim }) {
+  const g = useRef<THREE.Group>(null);
+  const ring = useRef<THREE.Mesh>(null);
+  const dot = useRef<THREE.Mesh>(null);
+  useFrame(() => {
+    const grp = g.current;
+    if (!grp) return;
+    const a = sim.aimPreview;
+    grp.visible = !!a;
+    if (!a) return;
+    grp.position.set(a.pos.x, 0.025, a.pos.z);
+    const c = a.net ? "#ff3b3b" : a.kind === "pass" ? "#c6ff3d" : "#ffd23f";
+    const t = performance.now() / 1000;
+    const charge = sim.humanCharge;
+    for (const m of [ring.current, dot.current]) (m?.material as THREE.MeshBasicMaterial | undefined)?.color.set(c);
+    ring.current?.scale.setScalar(0.75 + charge * 0.5 + Math.sin(t * 12) * 0.03);
+    grp.rotation.y = t * 1.5;
+  });
+  return (
+    <group ref={g} visible={false} renderOrder={4}>
+      <mesh ref={ring} rotation-x={-Math.PI / 2}>
+        <ringGeometry args={[0.42, 0.5, 4, 1]} />
+        <meshBasicMaterial transparent opacity={0.85} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh ref={dot} rotation-x={-Math.PI / 2}>
+        <circleGeometry args={[0.09, 16]} />
+        <meshBasicMaterial transparent opacity={0.9} depthWrite={false} toneMapped={false} />
+      </mesh>
+    </group>
   );
 }
 

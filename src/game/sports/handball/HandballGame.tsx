@@ -15,6 +15,8 @@ import { HandballSim } from "./HandballSim";
 import { rulesForPreset } from "./handballRules";
 import type { HandballModeId, TrainingState } from "./handballModes";
 import { playerRuntime } from "@/game/player/playerRuntime";
+import { fpHands, handsReset } from "@/game/player/fpHands";
+import { getMatch } from "@/stores/matchStore";
 import { GoalAreaZone } from "./GoalAreaZone";
 import { ABILITY_ORDER, AbilityState, HANDBALL_ABILITIES } from "./handballAbilities";
 import { DebugRegistry, type DebugCommand } from "@/game/core/debug/DebugRegistry";
@@ -126,6 +128,12 @@ export function HandballGame() {
   }, [sim]);
 
   useEffect(() => {
+    handsReset();
+    fpHands.sleeve = TEAM_COLORS[sim.human.team];
+    return () => handsReset();
+  }, [sim]);
+
+  useEffect(() => {
     CameraEffects.clear();
     AudioManager.setMusic(false);
     AudioManager.setAmbience(true);
@@ -143,6 +151,14 @@ export function HandballGame() {
     if (!active) return;
     const real = Math.min(delta, 0.05);
     sim.update(real * CameraEffects.timeScale, real);
+    // First-person hands follow the ball.
+    const holding = sim.ball.holder === sim.human;
+    fpHands.grip = holding ? sim.ball.pos : null;
+    fpHands.gripHand = "right";
+    fpHands.base = holding ? (getMatch().charge > 0 ? "charge" : "hold") : "ready";
+    const ab = sim.human.ability;
+    fpHands.glow = ab && (ab.armed || ab.active) ? 1 : 0;
+    fpHands.glowColor = ab?.def.color ?? "#ffffff";
   }, -25);
 
   const others = sim.athletes.filter((a) => !a.isHuman);

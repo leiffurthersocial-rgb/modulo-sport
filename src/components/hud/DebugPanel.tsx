@@ -26,19 +26,8 @@ export function DebugPanel({ touch }: { touch: boolean }) {
     return () => window.clearInterval(id);
   }, [d.open]);
 
-  if (!d.open) {
-    return (
-      <button
-        onClick={() => {
-          d.set({ open: true });
-          InputManager.exitPointerLock();
-        }}
-        className="glass pointer-events-auto absolute left-3 top-3 rounded-full px-3 py-1 font-mono text-[11px] text-mist"
-      >
-        DEBUG {touch ? "· tap to open" : "· ` to open"}
-      </button>
-    );
-  }
+  // Opened from the pause menu (or ` on a keyboard).
+  if (!d.open) return null;
 
   const groups = new Map<string, typeof DebugRegistry.commands>();
   for (const c of DebugRegistry.commands) {
@@ -91,6 +80,9 @@ export function DebugPanel({ touch }: { touch: boolean }) {
         </Btn>
         <Btn active={d.physicsDebug} onClick={() => d.set({ physicsDebug: !d.physicsDebug })}>
           colliders
+        </Btn>
+        <Btn active={d.greybox} onClick={() => d.set({ greybox: !d.greybox })}>
+          greybox
         </Btn>
       </Section>
       {[...groups.entries()].map(([g, cmds]) => (

@@ -4,10 +4,11 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { SportRegistry } from "@/game/sports/registry/sportRegistry";
 import type { GymConfig } from "./gymTypes";
+import { greyOf } from "./materials";
 import { buildMarkingGeometry } from "./courtMarkings";
 
 /** Renders every painted court layer listed in the gym config. */
-export function CourtMarkings({ gym, highlight }: { gym: GymConfig; highlight?: string }) {
+export function CourtMarkings({ gym, highlight, greybox = false }: { gym: GymConfig; highlight?: string; greybox?: boolean }) {
   const layers = useMemo(() => {
     const hall = gym.dimensions;
     return gym.markings
@@ -18,7 +19,7 @@ export function CourtMarkings({ gym, highlight }: { gym: GymConfig; highlight?: 
         const geometry = buildMarkingGeometry(sport.court(hall), m.lineWidth);
         const dim = !!highlight && highlight !== m.sportId;
         const material = new THREE.MeshStandardMaterial({
-          color: m.color,
+          color: greybox ? (dim ? greyOf("#888888") : new THREE.Color("#ffffff")) : m.color,
           roughness: 0.45,
           side: THREE.DoubleSide,
           transparent: dim,
@@ -28,7 +29,7 @@ export function CourtMarkings({ gym, highlight }: { gym: GymConfig; highlight?: 
           polygonOffsetUnits: -1 - m.order,
         });
         const out = [{ key: m.sportId, geometry, material, y: 0.008 + m.order * 0.002 }];
-        if (m.fill && !dim) {
+        if (m.fill && !dim && !greybox) {
           const court = sport.court(hall);
           const fillGeo = new THREE.PlaneGeometry(court.length, court.width);
           fillGeo.rotateX(-Math.PI / 2);
@@ -48,7 +49,7 @@ export function CourtMarkings({ gym, highlight }: { gym: GymConfig; highlight?: 
       })
       .flat()
       .filter(Boolean) as Array<{ key: string; geometry: THREE.BufferGeometry; material: THREE.Material; y: number }>;
-  }, [gym, highlight]);
+  }, [gym, highlight, greybox]);
 
   useEffect(
     () => () =>

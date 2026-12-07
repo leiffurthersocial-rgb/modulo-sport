@@ -24,7 +24,11 @@ export interface GymBuild {
 const SIDES: WallSide[] = ["north", "south", "east", "west"];
 
 export function buildGym(gym: GymConfig, detail: 0 | 1 | 2): GymBuild {
-  const b = new GeometryBatch();
+  const tiles: Partial<Record<MaterialId, number>> = {};
+  for (const [id, spec] of Object.entries(gym.materials) as Array<[MaterialId, GymConfig["materials"][MaterialId]]>) {
+    if (spec.textures?.tileSize) tiles[id] = spec.textures.tileSize;
+  }
+  const b = new GeometryBatch(tiles);
   const lights: Vec3Tuple[] = [];
   const scoreboards: GymFeature[] = [];
   const clocks: GymFeature[] = [];
@@ -54,7 +58,6 @@ function openingsFor(gym: GymConfig, side: WallSide): Opening[] {
 function buildShell(b: GeometryBatch, gym: GymConfig) {
   const { length: L, width: W, height: H, wallThickness: t } = gym.dimensions;
   const floorTile = gym.materials.floor.textures?.tileSize ?? 2;
-  const wallTile = gym.materials.wall.textures?.tileSize ?? 2;
 
   // Floor slab (visual + collider)
   b.box("floor", [L + 2 * t, 0.2, W + 2 * t], [0, -0.1, 0], 0, floorTile);
@@ -77,7 +80,7 @@ function buildShell(b: GeometryBatch, gym: GymConfig) {
       } else parts.push([r.y0, r.y1, r.y1 <= band ? "wallLower" : "wall"]);
       for (const [y0, y1, mat] of parts) {
         const w = r.x1 - r.x0;
-        b.box(mat, [w, y1 - y0, t], f.at((r.x0 + r.x1) / 2, (y0 + y1) / 2, -t / 2), f.rotationY, wallTile);
+        b.box(mat, [w, y1 - y0, t], f.at((r.x0 + r.x1) / 2, (y0 + y1) / 2, -t / 2), f.rotationY);
       }
     }
     // Thick collider behind the inner face so fast balls never tunnel.

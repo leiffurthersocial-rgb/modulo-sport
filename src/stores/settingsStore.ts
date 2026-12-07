@@ -48,6 +48,8 @@ export interface Settings {
   musicVolume: number;
   ambienceVolume: number;
   headBob: boolean;
+  /** First-person arms and hands. */
+  showHands: boolean;
   reducedMotion: boolean;
   slowMotionGoals: boolean;
   showFps: boolean;
@@ -71,6 +73,7 @@ export const DEFAULT_SETTINGS: Settings = {
   musicVolume: 0.45,
   ambienceVolume: 0.6,
   headBob: true,
+  showHands: true,
   reducedMotion: false,
   slowMotionGoals: true,
   showFps: false,

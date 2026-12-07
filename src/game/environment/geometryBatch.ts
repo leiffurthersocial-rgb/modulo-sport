@@ -55,6 +55,9 @@ export class GeometryBatch {
   private parts = new Map<MaterialId, THREE.BufferGeometry[]>();
   readonly colliders: ColliderBox[] = [];
 
+  /** Texture tile size (metres) per material, used when a box gives none. */
+  constructor(private tiles: Partial<Record<MaterialId, number>> = {}) {}
+
   add(material: MaterialId, geometry: THREE.BufferGeometry, t: Transform, rotationY = 0) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     if (geometry !== g) geometry.dispose();
@@ -76,8 +79,8 @@ export class GeometryBatch {
     this.parts.set(material, list);
   }
 
-  box(material: MaterialId, size: Vec3Tuple, position: Vec3Tuple, rotationY = 0, tile = 1) {
-    this.add(material, worldBox(size[0], size[1], size[2], tile), { position }, rotationY);
+  box(material: MaterialId, size: Vec3Tuple, position: Vec3Tuple, rotationY = 0, tile?: number) {
+    this.add(material, worldBox(size[0], size[1], size[2], tile ?? this.tiles[material] ?? 1), { position }, rotationY);
   }
 
   cylinder(
@@ -97,7 +100,7 @@ export class GeometryBatch {
   }
 
   /** Box that is both rendered and solid. */
-  solidBox(material: MaterialId, size: Vec3Tuple, position: Vec3Tuple, rotationY = 0, tile = 1) {
+  solidBox(material: MaterialId, size: Vec3Tuple, position: Vec3Tuple, rotationY = 0, tile?: number) {
     this.box(material, size, position, rotationY, tile);
     this.collider([size[0] / 2, size[1] / 2, size[2] / 2], position, rotationY);
   }
