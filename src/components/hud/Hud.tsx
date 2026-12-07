@@ -212,7 +212,7 @@ function ActionHints() {
   const b = useSettings((s) => s.bindings);
   const k = (c: string) => c.replace(/^Key/, "").replace("ShiftLeft", "Shift");
   const hints: Array<[string, string]> = hasBall
-    ? [["LMB", "Shoot (hold)"], [`RMB / ${k(b.pass)}`, "Pass"], ...(carry === "school" ? ([[k(b.dribble), "Dribble"]] as Array<[string, string]>) : []), [k(b.jump), "Jump shot"]]
+    ? [[`LMB / ${k(b.shoot)}`, "Shoot (hold)"], [`RMB / ${k(b.pass)}`, "Pass"], ...(carry === "school" ? ([[k(b.dribble), "Dribble"]] as Array<[string, string]>) : []), [k(b.jump), "Jump shot"]]
     : steal
       ? [[k(b.interact), "Steal"], [k(b.jump), "Block"]]
       : near

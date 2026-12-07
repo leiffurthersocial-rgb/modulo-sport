@@ -13,6 +13,7 @@ const ACTION_LABELS: Record<BindableAction, string> = {
   sprint: "Sprint",
   jump: "Jump / block",
   interact: "Grab / steal / call ball",
+  shoot: "Shoot (hold to charge)",
   pass: "Pass",
   dribble: "Dribble",
   pause: "Pause",
@@ -89,7 +90,7 @@ export function SettingsMenu({ overlay }: { overlay?: boolean }) {
                   </button>
                 ))}
               </div>
-              <p className="mt-2 text-xs text-mist">Mouse: left = shoot (hold to charge), right = pass. Arrow keys always move.</p>
+              <p className="mt-2 text-xs text-mist">Mouse: left = shoot (hold to charge), right = pass. Holding the shoot key instead frees the mouse/trackpad for aiming. Arrow keys always move.</p>
               <div className="mt-3">
                 <Button variant="outline" onClick={() => s.resetBindings()}>
                   Reset keys

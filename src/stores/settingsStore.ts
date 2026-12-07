@@ -12,6 +12,7 @@ export type BindableAction =
   | "sprint"
   | "jump"
   | "interact"
+  | "shoot"
   | "pass"
   | "dribble"
   | "pause";
@@ -26,6 +27,7 @@ export const DEFAULT_BINDINGS: KeyBindings = {
   sprint: "ShiftLeft",
   jump: "Space",
   interact: "KeyE",
+  shoot: "KeyF",
   pass: "KeyQ",
   dribble: "KeyR",
   pause: "Escape",

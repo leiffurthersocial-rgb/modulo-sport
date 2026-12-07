@@ -25,6 +25,7 @@ const KEY_ACTIONS: Partial<Record<BindableAction, GameAction>> = {
   sprint: "sprint",
   jump: "jump",
   interact: "interact",
+  shoot: "primary",
   pass: "pass",
   dribble: "dribble",
   pause: "pause",

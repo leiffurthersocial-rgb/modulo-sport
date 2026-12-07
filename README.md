@@ -39,8 +39,8 @@ Or from the terminal: `npx vercel` (preview) and `npx vercel --prod`.
 | Move | WASD | Left joystick |
 | Look | Mouse | Swipe on the right half |
 | Sprint | Shift | Sprint button |
-| Shoot (hold to charge) | Left click | Shoot button |
-| Pass / call for ball | Right click or Q | Pass button |
+| Shoot (hold to charge, keep aiming) | Left click or F | Shoot button (drag to aim while holding) |
+| Pass / call for ball | Right click or Q (ring shows who receives) | Pass button |
 | Jump / jump shot | Space | Jump button |
 | Pause | Esc or P | Pause button |
 

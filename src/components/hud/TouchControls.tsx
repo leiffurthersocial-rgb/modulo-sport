@@ -41,19 +41,32 @@ export function TouchControls() {
 
 function ActionButton({ action, label, size, accent, charge = 0 }: { action: GameAction; label: string; size: "sm" | "md" | "lg"; accent?: boolean; charge?: number }) {
   const [down, setDown] = useState(false);
+  // While a button is held, dragging the same finger keeps steering the camera
+  // (aim a charged shot without letting go).
+  const last = useRef<{ id: number; x: number; y: number } | null>(null);
   const dim = size === "lg" ? "h-28 w-28 text-base" : size === "md" ? "h-20 w-20 text-sm" : "h-16 w-16 text-xs";
   const press = (e: RPointerEvent) => {
     e.currentTarget.setPointerCapture(e.pointerId);
+    last.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
     setDown(true);
     InputManager.setVirtual(action, true);
   };
+  const move = (e: RPointerEvent) => {
+    const l = last.current;
+    if (!l || l.id !== e.pointerId) return;
+    InputManager.addTouchLook(e.clientX - l.x, e.clientY - l.y);
+    l.x = e.clientX;
+    l.y = e.clientY;
+  };
   const release = () => {
+    last.current = null;
     setDown(false);
     InputManager.setVirtual(action, false);
   };
   return (
     <button
       onPointerDown={press}
+      onPointerMove={move}
       onPointerUp={release}
       onPointerCancel={release}
       onContextMenu={(e) => e.preventDefault()}
