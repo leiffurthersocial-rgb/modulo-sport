@@ -122,6 +122,7 @@ export function SettingsMenu({ overlay }: { overlay?: boolean }) {
                 onChange={(v) => s.set("shadows", v)}
               />
               <Toggle label="Show FPS counter" value={s.showFps} onChange={(v) => s.set("showFps", v)} />
+              <Toggle label="Debug mode (test panel, ` key in game)" value={s.debugMode} onChange={(v) => s.set("debugMode", v)} />
               <p className="mt-2 text-xs text-mist">Low disables textures, environment reflections and anti-aliasing — use it on older iPads.</p>
             </>
           )}

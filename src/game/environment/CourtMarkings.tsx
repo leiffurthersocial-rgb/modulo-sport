@@ -27,8 +27,26 @@ export function CourtMarkings({ gym, highlight }: { gym: GymConfig; highlight?: 
           polygonOffsetFactor: -1 - m.order,
           polygonOffsetUnits: -1 - m.order,
         });
-        return { key: m.sportId, geometry, material, y: 0.002 + m.order * 0.0006 };
+        const out = [{ key: m.sportId, geometry, material, y: 0.002 + m.order * 0.0006 }];
+        if (m.fill && !dim) {
+          const court = sport.court(hall);
+          const fillGeo = new THREE.PlaneGeometry(court.length, court.width);
+          fillGeo.rotateX(-Math.PI / 2);
+          const fillMat = new THREE.MeshStandardMaterial({
+            color: m.fill.color,
+            roughness: 0.5,
+            transparent: true,
+            opacity: dim ? m.fill.opacity * 0.5 : m.fill.opacity,
+            depthWrite: false,
+            polygonOffset: true,
+            polygonOffsetFactor: -0.5,
+            polygonOffsetUnits: -0.5,
+          });
+          out.unshift({ key: `${m.sportId}-fill`, geometry: fillGeo, material: fillMat, y: 0.0008 });
+        }
+        return out;
       })
+      .flat()
       .filter(Boolean) as Array<{ key: string; geometry: THREE.BufferGeometry; material: THREE.Material; y: number }>;
   }, [gym, highlight]);
 

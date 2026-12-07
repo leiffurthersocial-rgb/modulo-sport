@@ -153,6 +153,8 @@ export interface FloorMarkingLayer {
   order: number;
   lineWidth: number;
   visible: boolean;
+  /** Optional painted court surface inside this sport's boundary lines. */
+  fill?: { color: string; opacity: number };
 }
 
 /** GLB overrides that replace greybox parts once real models exist. */

@@ -1,4 +1,5 @@
 import { getSettings } from "@/stores/settingsStore";
+import { getDebug } from "@/stores/debugStore";
 
 /**
  * Camera feedback: short shake impulses ("trauma"), FOV kicks and a global
@@ -55,7 +56,7 @@ class CameraEffectsImpl {
   update(realDelta: number) {
     this.t += realDelta;
     const now = performance.now();
-    const target = now < this.slowMoUntil ? this.slowMoScale : 1;
+    const target = (now < this.slowMoUntil ? this.slowMoScale : 1) * getDebug().timeScale;
     // Ease in/out of slow motion.
     this.timeScale += (target - this.timeScale) * Math.min(1, realDelta * (target < this.timeScale ? 14 : 4));
     this.trauma = Math.max(0, this.trauma - realDelta * 1.8);

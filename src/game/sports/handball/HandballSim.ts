@@ -1,3 +1,4 @@
+import { getDebug } from "@/stores/debugStore";
 import { AbilitySystem, type FlightSpecial } from "./handballAbilities";
 import * as THREE from "three";
 import type { RapierRigidBody } from "@react-three/rapier";
@@ -435,7 +436,7 @@ export class HandballSim {
 
     const live = this.phase === "live";
     if (live || this.phase === "countdown") this.humanActions(dt, live);
-    if (this.mode.aiEnabled) updateAI(this, dt);
+    if (this.mode.aiEnabled && !getDebug().aiFrozen) updateAI(this, dt);
     this.updateBall(dt);
     if (live) this.enforceCarryRules(dt);
     this.abilities.update(dt, realDt, live);

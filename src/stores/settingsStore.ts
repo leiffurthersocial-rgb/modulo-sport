@@ -51,6 +51,8 @@ export interface Settings {
   reducedMotion: boolean;
   slowMotionGoals: boolean;
   showFps: boolean;
+  /** Shows the in-game test panel (` key). */
+  debugMode: boolean;
   bindings: KeyBindings;
   /** Has the auto-detected quality been applied once? */
   qualityDetected: boolean;
@@ -72,6 +74,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reducedMotion: false,
   slowMotionGoals: true,
   showFps: false,
+  debugMode: false,
   bindings: DEFAULT_BINDINGS,
   qualityDetected: false,
 };

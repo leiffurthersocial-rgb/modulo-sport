@@ -17,6 +17,8 @@ import { Credits } from "./menus/Credits";
 import { LoadingScreen } from "./menus/LoadingScreen";
 import { PauseMenu } from "./menus/PauseMenu";
 import { ResultsScreen } from "./menus/ResultsScreen";
+import { DebugPanel } from "./hud/DebugPanel";
+import { getDebug } from "@/stores/debugStore";
 import { Hud } from "./hud/Hud";
 import { TouchControls } from "./hud/TouchControls";
 
@@ -74,12 +76,23 @@ export function App() {
   useEffect(() => {
     const off = InputManager.onPointerLockChange((locked) => {
       const app = useApp.getState();
-      if (!locked && app.screen === "game" && !app.paused && !InputManager.touchMode) app.setPaused(true);
+      if (!locked && app.screen === "game" && !app.paused && !InputManager.touchMode && !getDebug().open) app.setPaused(true);
     });
     const onKey = (e: KeyboardEvent) => {
       const app = useApp.getState();
       if (app.screen !== "game") return;
+      if (e.code === "Backquote" && debugEnabled()) {
+        const d = getDebug();
+        d.set({ open: !d.open });
+        if (!d.open) InputManager.exitPointerLock();
+        else if (!InputManager.touchMode) InputManager.requestPointerLock();
+        return;
+      }
       const isEsc = e.code === "Escape";
+      if (isEsc && getDebug().open) {
+        getDebug().set({ open: false });
+        return;
+      }
       if (e.code === useSettings.getState().bindings.pause || e.code === "KeyP" || isEsc) {
         if (app.paused) {
           if (isEsc) return; // Esc also releases pointer lock; never resume on it
@@ -103,6 +116,8 @@ export function App() {
   }, []);
 
   const playing = screen === "game";
+  const debugSetting = useSettings((st) => st.debugMode);
+  const debugOn = debugSetting || urlDebug();
 
   return (
     <main className="fixed inset-0 overflow-hidden bg-ink font-sans text-chalk">
@@ -113,6 +128,7 @@ export function App() {
       <div className="pointer-events-none absolute inset-0">
         {(playing || (screen === "settings" && settingsReturn === "game")) && <Hud touch={touch} />}
         {playing && !paused && touch && <TouchControls />}
+        {playing && !paused && debugOn && <DebugPanel touch={touch} />}
         <AnimatePresence mode="wait">
           {screen === "menu" && <MainMenu key="menu" />}
           {screen === "play" && <PlaySetup key="play" />}
@@ -127,4 +143,12 @@ export function App() {
       </div>
     </main>
   );
+}
+
+function urlDebug() {
+  return typeof window !== "undefined" && new URLSearchParams(window.location.search).has("debug");
+}
+
+function debugEnabled() {
+  return useSettings.getState().debugMode || urlDebug();
 }

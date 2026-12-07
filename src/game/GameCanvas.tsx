@@ -1,5 +1,6 @@
 "use client";
 
+import { useDebug } from "@/stores/debugStore";
 import { Suspense, useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Physics, useRapier } from "@react-three/rapier";
@@ -28,6 +29,8 @@ for (const url of new Set(roster.flatMap((c) => (c.model ? [c.model.url] : [])))
  * mounted (menu camera, character showcase, or a sport game).
  */
 export function GameCanvas() {
+  const sportId = useApp((st) => st.setup.sportId);
+  const physicsDebug = useDebug((st) => st.physicsDebug);
   const quality = useSettings((s) => s.quality);
   const shadowSetting = useSettings((s) => s.shadows);
   const showFps = useSettings((s) => s.showFps);
@@ -50,9 +53,9 @@ export function GameCanvas() {
     >
       <AdaptiveDpr pixelated={false} />
       <Suspense fallback={null}>
-        <Physics timeStep="vary" paused gravity={[0, -9.81, 0]}>
+        <Physics timeStep="vary" paused gravity={[0, -9.81, 0]} debug={physicsDebug}>
           <PhysicsStepper />
-          <GymScene gym={defaultGym} quality={profile} shadows={shadows} highlightSport={useApp.getState().setup.sportId} />
+          <GymScene gym={defaultGym} quality={profile} shadows={shadows} highlightSport={sportId} />
           <ScreenContent />
         </Physics>
       </Suspense>

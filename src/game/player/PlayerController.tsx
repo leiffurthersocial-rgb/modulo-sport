@@ -1,5 +1,6 @@
 "use client";
 
+import { getDebug } from "@/stores/debugStore";
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from "@react-three/rapier";
@@ -183,6 +184,7 @@ export function PlayerController({ spawn, spawnYaw, bodyHeight, factors, jumpEna
       playerRuntime.velocity.copy(state.velocity);
       playerRuntime.grounded = state.grounded;
       playerRuntime.sprinting = state.sprinting;
+      if (getDebug().infiniteStamina) state.stamina = 1;
       playerRuntime.stamina = state.stamina;
 
       // ---- Head bob + footsteps

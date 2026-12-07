@@ -15,7 +15,7 @@ import type { GoalPlacement } from "./handballTypes";
  *  - when the human approaches it with the ball the band glows from white to
  *    red and a low translucent "curtain" rises along the line.
  */
-const ZONE_COLOR = new THREE.Color("#4f86c6");
+const ZONE_COLOR = new THREE.Color("#2f6fd6");
 const LINE_IDLE = new THREE.Color("#ffffff");
 const LINE_WARN = new THREE.Color("#ff4b3a");
 const CURTAIN_HEIGHT = 0.45;
@@ -102,7 +102,7 @@ export function GoalAreaZone({ sim, goal }: { sim: HandballSim; goal: GoalPlacem
       fill: new THREE.MeshBasicMaterial({
         color: ZONE_COLOR,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.42,
         depthWrite: false,
         side: THREE.DoubleSide,
         polygonOffset: true,

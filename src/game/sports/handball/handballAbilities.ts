@@ -5,6 +5,7 @@ import { CameraEffects } from "@/game/core/CameraEffects";
 import { playerRuntime } from "@/game/player/playerRuntime";
 import { getMatch } from "@/stores/matchStore";
 import { getSettings } from "@/stores/settingsStore";
+import { getDebug } from "@/stores/debugStore";
 import type { HandballSim } from "./HandballSim";
 import type { Athlete, FlightInfo } from "./handballTypes";
 import { clamp, rand } from "./handballMath";
@@ -214,6 +215,7 @@ export class AbilitySystem {
     }
     if (!live) return;
     const h = sim.human;
+    if (getDebug().autoCharge && h.ability && !h.ability.active) h.ability.charge = 1;
     if (InputManager.wasPressed("ability")) {
       if (h.ability?.ready) this.activate(h);
       else if (h.ability) AudioManager.ui_("back");
