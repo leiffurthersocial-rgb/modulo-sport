@@ -15,6 +15,7 @@ export interface CharacterAttributes {
 
 export interface CharacterAnimationMap {
   idle?: string;
+  walk?: string;
   run?: string;
   sprint?: string;
   throw?: string;
@@ -29,6 +30,16 @@ export interface CharacterModelSpec {
   url: string;
   scale?: number;
   yOffset?: number;
+  /** Model's own standing height in metres; when set, it is scaled to `appearance.height`. */
+  nativeHeight?: number;
+  /** Extra yaw so the model faces -Z (the game's forward). Models facing +Z need Math.PI. */
+  rotationY?: number;
+  /** Material names to recolour: `primary` takes the team bib / primary colour, `secondary` the accent. */
+  tint?: { primary?: string[]; secondary?: string[] };
+  /** Ground speed (m/s) at which the run / sprint clips look right; playback rate is matched to it. */
+  walkClipSpeed?: number;
+  runClipSpeed?: number;
+  sprintClipSpeed?: number;
   /** Clip names inside the GLB mapped to game actions. */
   animations?: CharacterAnimationMap;
 }

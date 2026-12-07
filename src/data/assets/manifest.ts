@@ -22,6 +22,18 @@ export interface AssetRecord {
 
 export const ASSETS: AssetRecord[] = [
   {
+    id: "model-ual-mannequin",
+    kind: "model",
+    name: "Universal Animation Library — Standard mannequin (Quaternius)",
+    files: ["/assets/models/characters/ual_mannequin.glb"],
+    source: "https://quaternius.itch.io/universal-animation-library",
+    author: "Quaternius",
+    license: "CC0-1.0",
+    attributionRequired: false,
+    notes:
+      "Rigged neutral mannequin + 43 clips. Resampled and meshopt-compressed (7.6 MB → 2.3 MB); untouched originals live in assets-src/quaternius-ual/.",
+  },
+  {
     id: "tex-floor",
     kind: "texture",
     name: "Laminate Floor 02 (Poly Haven)",

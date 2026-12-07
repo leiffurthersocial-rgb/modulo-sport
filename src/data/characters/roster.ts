@@ -1,4 +1,4 @@
-import type { CharacterAttributes, CharacterDefinition } from "@/game/characters/characterTypes";
+import type { CharacterAttributes, CharacterDefinition, CharacterModelSpec } from "@/game/characters/characterTypes";
 
 /**
  * Placeholder roster. Each slot will later represent a real classmate.
@@ -12,6 +12,33 @@ const NEUTRAL: CharacterAttributes = {
   jumping: 50,
   stamina: 50,
   agility: 50,
+};
+
+/**
+ * Shared neutral body: the Quaternius "Universal Animation Library" mannequin
+ * (CC0). Deliberately NOT a likeness of anyone — real classmates get their own
+ * GLB later by giving a slot its own `model`.
+ */
+export const MANNEQUIN_MODEL: CharacterModelSpec = {
+  url: "/assets/models/characters/ual_mannequin.glb",
+  nativeHeight: 1.83,
+  rotationY: Math.PI,
+  tint: { primary: ["M_Main"], secondary: ["M_Joints"] },
+  // Measured from the root-motion version of the clips.
+  walkClipSpeed: 0.97,
+  runClipSpeed: 5.36,
+  sprintClipSpeed: 8.25,
+  animations: {
+    idle: "Idle_Loop",
+    walk: "Walk_Loop",
+    run: "Jog_Fwd_Loop",
+    sprint: "Sprint_Loop",
+    throw: "Spell_Simple_Shoot",
+    catch: "Pistol_Aim_Neutral",
+    jump: "Jump_Loop",
+    celebrate: "Dance_Loop",
+    keeperReady: "Sword_Idle",
+  },
 };
 
 const slot = (
@@ -30,6 +57,7 @@ const slot = (
     description: "Placeholder slot — description to be added.",
     appearance: { primaryColor, secondaryColor, height, build },
     attributes: { ...NEUTRAL },
+    model: MANNEQUIN_MODEL,
     placeholder: true,
   };
 };

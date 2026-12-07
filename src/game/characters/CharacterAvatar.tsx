@@ -2,8 +2,10 @@
 
 import { Suspense, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { useAnimations, useGLTF } from "@react-three/drei";
+import { useGLTF } from "@react-three/drei";
+import { CameraEffects } from "@/game/core/CameraEffects";
 import * as THREE from "three";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { CharacterDefinition } from "./characterTypes";
 
 /**
@@ -214,42 +216,133 @@ function Mannequin({ character, pose, bib, castShadow = true }: AvatarProps) {
 }
 
 // ---------------------------------------------------------------- GLB support
-function GLBAvatar({ character, pose }: AvatarProps) {
+const ONE_SHOT = new Set(["throw", "catch", "jump"]);
+
+/**
+ * Skinned GLB avatar. Each instance gets its own skeleton (SkeletonUtils.clone)
+ * and its own recoloured materials so team bibs work on a shared model.
+ * Locomotion clips are blended walk → run → sprint with playback rate matched
+ * to ground speed so feet don't slide.
+ */
+function GLBAvatar({ character, pose, bib, castShadow = true }: AvatarProps) {
   const spec = character.model!;
   const gltf = useGLTF(spec.url);
-  const group = useRef<THREE.Group>(null);
-  const scene = useMemo(() => gltf.scene.clone(true), [gltf.scene]);
-  const { actions } = useAnimations(gltf.animations, group);
-  const current = useRef<string | null>(null);
+  const tiltGroup = useRef<THREE.Group>(null);
+  const a = character.appearance;
+  const primary = bib ?? a.primaryColor;
 
-  useEffect(() => {
-    scene.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+  const scene = useMemo(() => {
+    const clone = cloneSkinned(gltf.scene);
+    const prim = new Set(spec.tint?.primary ?? []);
+    const sec = new Set(spec.tint?.secondary ?? []);
+    const cache = new Map<THREE.Material, THREE.Material>();
+    clone.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = castShadow;
+      mesh.receiveShadow = false;
+      mesh.frustumCulled = false; // skinned bounds don't follow animation
+      const swap = (m: THREE.Material) => {
+        let c = cache.get(m);
+        if (!c) {
+          c = m.clone();
+          const std = c as THREE.MeshStandardMaterial;
+          if (prim.has(m.name) && std.color) std.color.set(primary);
+          else if (sec.has(m.name) && std.color) std.color.set(a.secondaryColor);
+          std.roughness = 0.7;
+          std.metalness = 0;
+          cache.set(m, c);
+        }
+        return c;
+      };
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(swap) : swap(mesh.material);
     });
-  }, [scene]);
+    return clone;
+  }, [gltf.scene, spec.tint, primary, a.secondaryColor, castShadow]);
 
-  useFrame(() => {
+  useEffect(
+    () => () => {
+      scene.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((m) => m.dispose());
+      });
+    },
+    [scene],
+  );
+
+  // Own mixer (instead of drei's useAnimations) so clips follow game time:
+  // slow-motion and pause freeze the bodies too.
+  const mixer = useMemo(() => new THREE.AnimationMixer(scene), [scene]);
+  const actions = useMemo(() => {
+    const out: Record<string, THREE.AnimationAction> = {};
+    for (const c of gltf.animations) out[c.name] = mixer.clipAction(c);
+    return out;
+  }, [gltf.animations, mixer]);
+  useEffect(() => () => void mixer.stopAllAction(), [mixer]);
+  const current = useRef<string | null>(null);
+  const tilt = useRef(0);
+
+  const heightScale = spec.nativeHeight ? a.height / spec.nativeHeight : 1;
+  const width = a.build === "slim" ? 0.93 : a.build === "broad" ? 1.08 : 1;
+  const baseScale = (spec.scale ?? 1) * heightScale;
+
+  useFrame((_, dt) => {
     const p = pose.current;
     if (!p) return;
     const map = spec.animations ?? {};
-    const clip =
-      (p.action === "run" || p.action === "idle"
-        ? p.speed > 5.5
-          ? map.sprint ?? map.run
-          : p.speed > 0.5
-            ? map.run
-            : map.idle
-        : map[p.action === "keeper" ? "keeperReady" : p.action]) ?? map.idle;
-    if (clip && clip !== current.current && actions[clip]) {
-      actions[current.current ?? ""]?.fadeOut(0.15);
-      actions[clip]!.reset().fadeIn(0.15).play();
-      current.current = clip;
+    const sp = p.speed;
+    let clip: string | undefined;
+    let rate = 1;
+    const locomotion = p.action === "run" || p.action === "idle";
+    if (locomotion) {
+      const norm = sp / heightScale; // speed in the model's native units
+      if (sp > 5.6 && map.sprint) {
+        clip = map.sprint;
+        rate = spec.sprintClipSpeed ? norm / spec.sprintClipSpeed : 1;
+      } else if (sp > 2.2 && map.run) {
+        clip = map.run;
+        rate = spec.runClipSpeed ? norm / spec.runClipSpeed : 1;
+      } else if (sp > 0.3 && (map.walk ?? map.run)) {
+        clip = map.walk ?? map.run;
+        const ref = map.walk ? spec.walkClipSpeed : spec.runClipSpeed;
+        rate = ref ? norm / ref : 1;
+      } else clip = map.idle;
+      rate = THREE.MathUtils.clamp(rate, 0.55, 1.9);
+    } else {
+      clip = map[p.action === "keeper" ? "keeperReady" : p.action] ?? map.idle;
     }
+
+    if (clip && actions[clip]) {
+      const act = actions[clip]!;
+      if (clip !== current.current) {
+        const prev = current.current ? actions[current.current] : null;
+        const oneShot = ONE_SHOT.has(p.action);
+        act.reset();
+        act.enabled = true;
+        act.setLoop(oneShot ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+        act.clampWhenFinished = oneShot;
+        if (prev) act.crossFadeFrom(prev, oneShot ? 0.08 : 0.2, false);
+        act.play();
+        current.current = clip;
+      }
+      act.timeScale = locomotion ? rate : 1;
+    }
+    mixer.update(Math.min(dt, 0.1) * CameraEffects.timeScale);
+
+    // Keeper dive: tilt the whole body sideways.
+    const want = p.action === "keeper" ? p.lean * 0.75 : 0;
+    tilt.current += (want - tilt.current) * Math.min(1, dt * 10);
+    if (tiltGroup.current) tiltGroup.current.rotation.z = tilt.current;
   });
 
   return (
-    <group ref={group} position-y={spec.yOffset ?? 0} scale={spec.scale ?? 1}>
-      <primitive object={scene} />
+    <group ref={tiltGroup} position-y={(spec.yOffset ?? 0) + 0.9 * a.height / 1.75} >
+      <group position-y={-0.9 * a.height / 1.75}>
+        <group rotation-y={spec.rotationY ?? 0} scale={[baseScale * width, baseScale, baseScale * width]}>
+          <primitive object={scene} />
+        </group>
+      </group>
     </group>
   );
 }
