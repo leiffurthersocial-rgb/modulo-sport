@@ -87,7 +87,7 @@ const STUDENTS: Student[] = [
   { name: "Till", heightCm: 179, build: "slim", stats: [58, 42, 62, 42, 58, 38], primaryColor: "#b49cff", secondaryColor: "#1d2024", handball: "playmaker", volleyball: "perfectset", look: { hair: ["Hair_SimpleParted"], hairColor: HAIR.blonde, skin: SKIN.white, eyeColor: EYES.blue, shoeColor: "#f2f2f2" } },
   { name: "Erim", heightCm: 173, build: "regular", stats: [46, 48, 56, 42, 44, 64], primaryColor: "#ffd04a", secondaryColor: "#2c3036", handball: "focus", volleyball: "focus", look: { hair: ["Hair_SimpleParted", "Hair_Beard"], hairColor: HAIR.black, skin: SKIN.medium, eyeColor: EYES.brown, shoeColor: "#3a6fd8" } },
   { name: "Leo", heightCm: 172, build: "broad", stats: [54, 64, 42, 58, 50, 32], primaryColor: "#4fe3b0", secondaryColor: "#1d2024", handball: "bulldozer", volleyball: "skyspike", look: { hair: ["Hair_SimpleParted"], hairColor: HAIR.brown, skin: SKIN.tan, eyeColor: EYES.brown, shoeColor: "#2b3038", bulk: 1.1 } },
-  { name: "Tusya", heightCm: 178, build: "regular", stats: [50, 50, 50, 50, 50, 50], primaryColor: "#ff5f7e", secondaryColor: "#22262b", handball: "magnet", volleyball: "magnet", look: { hair: ["Hair_Buzzed"], hairColor: HAIR.black, skin: SKIN.brown, eyeColor: EYES.brown, shoeColor: "#f2f2f2" } },
+  { name: "Tusya", heightCm: 178, build: "regular", stats: [48, 44, 56, 40, 54, 58], primaryColor: "#ff5f7e", secondaryColor: "#22262b", handball: "magnet", volleyball: "magnet", look: { hair: ["Hair_Buzzed"], hairColor: HAIR.black, skin: SKIN.brown, eyeColor: EYES.brown, shoeColor: "#f2f2f2" } },
 ];
 
 export const roster: CharacterDefinition[] = STUDENTS.map((st, i) => {
