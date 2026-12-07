@@ -1,0 +1,151 @@
+import { create } from "zustand";
+
+/**
+ * UI-facing match state. The simulation writes here (throttled, only on
+ * change) and React HUD components subscribe with selectors. The hot
+ * per-frame data (positions, velocities) never goes through React.
+ */
+
+export type MatchPhase = "countdown" | "live" | "goal" | "stoppage" | "ended";
+
+export interface PlayerStats {
+  goals: number;
+  assists: number;
+  shots: number;
+  shotsOnTarget: number;
+  passes: number;
+  passesCompleted: number;
+  steals: number;
+  saves: number;
+  turnovers: number;
+  bestStreak: number;
+}
+
+export const emptyStats = (): PlayerStats => ({
+  goals: 0,
+  assists: 0,
+  shots: 0,
+  shotsOnTarget: 0,
+  passes: 0,
+  passesCompleted: 0,
+  steals: 0,
+  saves: 0,
+  turnovers: 0,
+  bestStreak: 0,
+});
+
+export type ToastKind = "goal" | "info" | "streak" | "warning" | "achievement";
+
+export interface Toast {
+  id: number;
+  kind: ToastKind;
+  title: string;
+  subtitle?: string;
+  createdAt: number;
+}
+
+export interface ModeInfo {
+  /** Primary label, e.g. "Round 3 / 5" or "Targets". */
+  label?: string;
+  /** Secondary value, e.g. training points. */
+  value?: string;
+  /** Shot history for penalty shootouts: per team list of results. */
+  shootout?: [Array<boolean | null>, Array<boolean | null>];
+}
+
+export interface MatchResult {
+  modeId: string;
+  score: [number, number];
+  humanTeam: 0 | 1;
+  stats: PlayerStats;
+  teamShots: [number, number];
+  durationPlayed: number;
+  rating: number;
+  headline: string;
+  extra?: { label: string; value: string }[];
+}
+
+interface MatchState {
+  phase: MatchPhase;
+  score: [number, number];
+  clock: number;
+  timed: boolean;
+  countdown: number;
+  possession: -1 | 0 | 1;
+  hasBall: boolean;
+  charge: number;
+  stamina: number;
+  stepsUsed: number;
+  maxSteps: number;
+  holdTime: number;
+  dribbling: boolean;
+  carryRule: "casual" | "school" | "off";
+  nearBall: boolean;
+  canSteal: boolean;
+  streak: number;
+  teamNames: [string, string];
+  teamColors: [string, string];
+  modeInfo: ModeInfo;
+  toasts: Toast[];
+  stats: PlayerStats;
+  result: MatchResult | null;
+  /** Generic setter that skips identical values to avoid re-renders. */
+  patch: (p: Partial<Omit<MatchState, "patch" | "toast" | "dismiss" | "reset">>) => void;
+  toast: (t: Omit<Toast, "id" | "createdAt">) => void;
+  dismiss: (id: number) => void;
+  reset: () => void;
+}
+
+let toastId = 1;
+
+const initial = () => ({
+  phase: "countdown" as MatchPhase,
+  score: [0, 0] as [number, number],
+  clock: 0,
+  timed: false,
+  countdown: 0,
+  possession: -1 as -1 | 0 | 1,
+  hasBall: false,
+  charge: 0,
+  stamina: 1,
+  stepsUsed: 0,
+  maxSteps: 3,
+  holdTime: 0,
+  dribbling: false,
+  carryRule: "casual" as const,
+  nearBall: false,
+  canSteal: false,
+  streak: 0,
+  teamNames: ["Lime", "Orange"] as [string, string],
+  teamColors: ["#c6ff3d", "#ff7a2f"] as [string, string],
+  modeInfo: {} as ModeInfo,
+  toasts: [] as Toast[],
+  stats: emptyStats(),
+  result: null as MatchResult | null,
+});
+
+export const useMatch = create<MatchState>()((set, get) => ({
+  ...initial(),
+  patch: (p) => {
+    const s = get() as unknown as Record<string, unknown>;
+    let changed = false;
+    for (const k in p) {
+      const v = (p as Record<string, unknown>)[k];
+      if (s[k] !== v) {
+        changed = true;
+        break;
+      }
+    }
+    if (changed) set(p);
+  },
+  toast: (t) => {
+    const toast: Toast = { ...t, id: toastId++, createdAt: performance.now() };
+    set((s) => ({ toasts: [...s.toasts.slice(-3), toast] }));
+    const ttl = t.kind === "goal" ? 2600 : 2000;
+    setTimeout(() => get().dismiss(toast.id), ttl);
+  },
+  dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })),
+  reset: () => set(initial()),
+}));
+
+export const getMatch = () => useMatch.getState();

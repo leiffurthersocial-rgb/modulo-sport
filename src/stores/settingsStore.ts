@@ -1,0 +1,111 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+
+export type QualityLevel = "low" | "medium" | "high";
+export type ShadowQuality = "off" | "low" | "high";
+
+export type BindableAction =
+  | "forward"
+  | "back"
+  | "left"
+  | "right"
+  | "sprint"
+  | "jump"
+  | "interact"
+  | "pass"
+  | "dribble"
+  | "pause";
+
+export type KeyBindings = Record<BindableAction, string>;
+
+export const DEFAULT_BINDINGS: KeyBindings = {
+  forward: "KeyW",
+  back: "KeyS",
+  left: "KeyA",
+  right: "KeyD",
+  sprint: "ShiftLeft",
+  jump: "Space",
+  interact: "KeyE",
+  pass: "KeyQ",
+  dribble: "KeyR",
+  pause: "Escape",
+};
+
+export interface Settings {
+  mouseSensitivity: number; // 0.1 – 3
+  cameraSensitivity: number; // overall look multiplier 0.5 – 2
+  touchSensitivity: number; // 0.3 – 3
+  invertY: boolean;
+  fov: number;
+  quality: QualityLevel;
+  shadows: ShadowQuality;
+  masterVolume: number; // 0 – 1
+  sfxVolume: number;
+  musicVolume: number;
+  ambienceVolume: number;
+  headBob: boolean;
+  reducedMotion: boolean;
+  slowMotionGoals: boolean;
+  showFps: boolean;
+  bindings: KeyBindings;
+  /** Has the auto-detected quality been applied once? */
+  qualityDetected: boolean;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  mouseSensitivity: 1,
+  cameraSensitivity: 1,
+  touchSensitivity: 1,
+  invertY: false,
+  fov: 75,
+  quality: "medium",
+  shadows: "low",
+  masterVolume: 0.85,
+  sfxVolume: 0.9,
+  musicVolume: 0.45,
+  ambienceVolume: 0.6,
+  headBob: true,
+  reducedMotion: false,
+  slowMotionGoals: true,
+  showFps: false,
+  bindings: DEFAULT_BINDINGS,
+  qualityDetected: false,
+};
+
+interface SettingsState extends Settings {
+  set: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
+  setBinding: (action: BindableAction, code: string) => void;
+  resetBindings: () => void;
+  resetAll: () => void;
+}
+
+export const useSettings = create<SettingsState>()(
+  persist(
+    (set) => ({
+      ...DEFAULT_SETTINGS,
+      set: (key, value) => set({ [key]: value } as Partial<Settings>),
+      setBinding: (action, code) =>
+        set((s) => {
+          // Swap if another action already uses this key.
+          const bindings = { ...s.bindings };
+          const clash = (Object.keys(bindings) as BindableAction[]).find((a) => bindings[a] === code);
+          if (clash && clash !== action) bindings[clash] = s.bindings[action];
+          bindings[action] = code;
+          return { bindings };
+        }),
+      resetBindings: () => set({ bindings: DEFAULT_BINDINGS }),
+      resetAll: () => set({ ...DEFAULT_SETTINGS, qualityDetected: true }),
+    }),
+    {
+      name: "modulo-sport.settings.v1",
+      version: 1,
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<Settings>;
+        return { ...current, ...p, bindings: { ...DEFAULT_BINDINGS, ...(p.bindings ?? {}) } };
+      },
+    },
+  ),
+);
+
+/** Non-reactive accessor for the game loop. */
+export const getSettings = () => useSettings.getState();
