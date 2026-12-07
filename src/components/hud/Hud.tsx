@@ -46,7 +46,7 @@ function Scoreboard() {
           </>
         )}
         <div className={cx("tabular rounded-xl bg-white/8 px-3 py-1.5 text-lg font-bold", timed && clock <= 10 && clock > 0 && "text-away")}>
-          {timed ? fmt(clock) : "∞"}
+          {timed ? fmt(clock) : <span className="text-sm uppercase tracking-widest text-mist">vs</span>}
         </div>
         {showScore && (
           <>
@@ -201,7 +201,10 @@ function ActionHints() {
   const carry = useMatch((s) => s.carryRule);
   const b = useSettings((s) => s.bindings);
   const k = (c: string) => c.replace(/^Key/, "").replace("ShiftLeft", "Shift");
-  const hints: Array<[string, string]> = hasBall
+  const custom = useMatch((s) => s.customHints);
+  const hints: Array<[string, string]> = custom
+    ? custom
+    : hasBall
     ? [[`LMB / ${k(b.shoot)}`, "Shoot (hold)"], [`RMB / ${k(b.pass)}`, "Pass"], ...(carry === "school" ? ([[k(b.dribble), "Dribble"]] as Array<[string, string]>) : []), [k(b.jump), "Jump shot"]]
     : steal
       ? [[k(b.interact), "Steal"], [k(b.jump), "Block"]]

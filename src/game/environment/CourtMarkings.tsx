@@ -27,7 +27,7 @@ export function CourtMarkings({ gym, highlight }: { gym: GymConfig; highlight?: 
           polygonOffsetFactor: -1 - m.order,
           polygonOffsetUnits: -1 - m.order,
         });
-        const out = [{ key: m.sportId, geometry, material, y: 0.002 + m.order * 0.0006 }];
+        const out = [{ key: m.sportId, geometry, material, y: 0.008 + m.order * 0.002 }];
         if (m.fill && !dim) {
           const court = sport.court(hall);
           const fillGeo = new THREE.PlaneGeometry(court.length, court.width);
@@ -39,10 +39,10 @@ export function CourtMarkings({ gym, highlight }: { gym: GymConfig; highlight?: 
             opacity: dim ? m.fill.opacity * 0.5 : m.fill.opacity,
             depthWrite: false,
             polygonOffset: true,
-            polygonOffsetFactor: -0.5,
-            polygonOffsetUnits: -0.5,
+            polygonOffsetFactor: -2,
+            polygonOffsetUnits: -2,
           });
-          out.unshift({ key: `${m.sportId}-fill`, geometry: fillGeo, material: fillMat, y: 0.0008 });
+          out.unshift({ key: `${m.sportId}-fill`, geometry: fillGeo, material: fillMat, y: 0.004 });
         }
         return out;
       })

@@ -57,6 +57,14 @@ export function PlaySetup() {
               onChange={(v) => update({ duration: v })}
             />
           )}
+          {mode.options.points && (
+            <Segmented
+              label="Points to win"
+              value={setup.pointsToWin}
+              options={[11, 15, 21, 25].map((p) => ({ value: p, label: `${p}` }))}
+              onChange={(v) => update({ pointsToWin: v })}
+            />
+          )}
           {mode.options.difficulty && (
             <Segmented
               label="AI difficulty"
@@ -81,7 +89,9 @@ export function PlaySetup() {
             />
           )}
           <p className="mt-3 text-xs leading-relaxed text-mist">
-            {mode.options.rulesPreset
+            {mode.setupNote
+              ? mode.setupNote
+              : mode.options.rulesPreset
               ? setup.rulesPreset === "casual"
                 ? "Casual: the ball is dribbled automatically while you run. Goal-area and out-of-bounds rules apply."
                 : "School: max 3 steps / 3 seconds without dribbling (hold R / Dribble), no double dribble, goal-area and out-of-bounds rules."
@@ -91,7 +101,7 @@ export function PlaySetup() {
                   ? "60 seconds. Hit the glowing target in the goal. Consecutive hits multiply your points."
                   : "Five throws each from the 7 m line, then sudden death."}
           </p>
-          <div className="mt-4 text-xs text-mist">Goalkeepers are AI-controlled and added on top of the team size.</div>
+          {sport.id === "handball" && <div className="mt-4 text-xs text-mist">Goalkeepers are AI-controlled and added on top of the team size.</div>}
         </div>
       </div>
     </ScreenShell>

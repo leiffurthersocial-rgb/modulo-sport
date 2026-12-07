@@ -66,7 +66,11 @@ export interface GameModeDefinition {
     duration: boolean;
     difficulty: boolean;
     rulesPreset: boolean;
+    /** Volleyball-style "points to win" selector. */
+    points?: boolean;
   };
+  /** Short explanation shown under the setup options. */
+  setupNote?: string;
 }
 
 export interface ControlHint {

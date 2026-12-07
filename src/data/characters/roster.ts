@@ -49,6 +49,7 @@ const slot = (
   height: number,
   build: "slim" | "regular" | "broad",
   handballAbility: string,
+  volleyballAbility: string,
 ): CharacterDefinition => {
   const n = String(index).padStart(2, "0");
   return {
@@ -60,21 +61,21 @@ const slot = (
     appearance: { primaryColor, secondaryColor, height, build },
     attributes: { ...NEUTRAL },
     // Placeholder abilities — see src/game/sports/handball/handballAbilities.ts for the list.
-    abilities: { handball: handballAbility },
+    abilities: { handball: handballAbility, volleyball: volleyballAbility },
     model: MANNEQUIN_MODEL,
     placeholder: true,
   };
 };
 
 export const roster: CharacterDefinition[] = [
-  slot(1, "#c6ff3d", "#1d2024", 1.78, "regular", "rocket"),
-  slot(2, "#f2f2ef", "#2c3036", 1.74, "slim", "curve"),
-  slot(3, "#ff7a2f", "#1d2024", 1.81, "broad", "bulldozer"),
-  slot(4, "#58b7ff", "#22262b", 1.72, "regular", "blink"),
-  slot(5, "#b49cff", "#1d2024", 1.76, "slim", "skyhook"),
-  slot(6, "#ffd04a", "#2c3036", 1.83, "broad", "magnet"),
-  slot(7, "#4fe3b0", "#1d2024", 1.7, "slim", "playmaker"),
-  slot(8, "#ff5f7e", "#22262b", 1.79, "regular", "focus"),
+  slot(1, "#c6ff3d", "#1d2024", 1.78, "regular", "rocket", "thunder"),
+  slot(2, "#f2f2ef", "#2c3036", 1.74, "slim", "curve", "float"),
+  slot(3, "#ff7a2f", "#1d2024", 1.81, "broad", "bulldozer", "wall"),
+  slot(4, "#58b7ff", "#22262b", 1.72, "regular", "blink", "dive"),
+  slot(5, "#b49cff", "#1d2024", 1.76, "slim", "skyhook", "skyspike"),
+  slot(6, "#ffd04a", "#2c3036", 1.83, "broad", "magnet", "magnet"),
+  slot(7, "#4fe3b0", "#1d2024", 1.7, "slim", "playmaker", "perfectset"),
+  slot(8, "#ff5f7e", "#22262b", 1.79, "regular", "focus", "focus"),
 ];
 
 export const DEFAULT_CHARACTER_ID = roster[0].id;

@@ -4,7 +4,8 @@ import { useApp } from "@/stores/appStore";
 import { CharacterRegistry } from "@/game/characters/CharacterRegistry";
 import type { CharacterAttributes } from "@/game/characters/characterTypes";
 import { Button, ScreenShell, click, cx } from "../ui/primitives";
-import { handballAbilityFor } from "@/game/sports/handball/handballAbilities";
+import { abilityForSport } from "@/game/sports/abilityLookup";
+import { SportRegistry } from "@/game/sports/registry/sportRegistry";
 
 const ATTRS: Array<keyof CharacterAttributes> = ["speed", "shooting", "passing", "jumping", "stamina", "agility"];
 
@@ -13,6 +14,7 @@ export function CharacterSelect() {
   const id = useApp((s) => s.selectedCharacterId);
   const select = useApp((s) => s.selectCharacter);
   const c = CharacterRegistry.get(id);
+  const sportId = useApp((s) => s.setup.sportId);
   return (
     <ScreenShell
       kicker="Who are you today?"
@@ -41,9 +43,11 @@ export function CharacterSelect() {
               </span>
               <span className="hidden min-w-0 flex-col sm:flex">
                 <span className="truncate text-sm font-semibold">{ch.name}</span>
-                <span className="truncate text-[11px]" style={{ color: handballAbilityFor(ch.abilities, 0).color }}>
-                  {handballAbilityFor(ch.abilities, 0).name}
-                </span>
+                {abilityForSport(ch, sportId) && (
+                  <span className="truncate text-[11px]" style={{ color: abilityForSport(ch, sportId)!.color }}>
+                    {abilityForSport(ch, sportId)!.name}
+                  </span>
+                )}
               </span>
             </button>
           ))}
@@ -56,7 +60,8 @@ export function CharacterSelect() {
           </div>
           <p className="mt-2 text-sm text-chalk/70">{c.description}</p>
           {(() => {
-            const ab = handballAbilityFor(c.abilities, 0);
+            const ab = abilityForSport(c, sportId);
+            if (!ab) return null;
             return (
               <div className="mt-3 rounded-2xl border p-3" style={{ borderColor: `${ab.color}66`, background: `${ab.color}14` }}>
                 <div className="flex items-center gap-2">
@@ -64,7 +69,7 @@ export function CharacterSelect() {
                     {ab.glyph}
                   </span>
                   <div>
-                    <div className="text-[10px] font-semibold uppercase tracking-widest text-mist">Handball ability</div>
+                    <div className="text-[10px] font-semibold uppercase tracking-widest text-mist">{SportRegistry.get(sportId)?.name ?? "Sport"} ability</div>
                     <div className="font-display text-base font-bold" style={{ color: ab.color }}>
                       {ab.name}
                     </div>

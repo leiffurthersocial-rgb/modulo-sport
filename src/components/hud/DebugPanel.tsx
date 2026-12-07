@@ -33,7 +33,7 @@ export function DebugPanel({ touch }: { touch: boolean }) {
           d.set({ open: true });
           InputManager.exitPointerLock();
         }}
-        className="glass pointer-events-auto absolute left-1/2 top-[4.5rem] -translate-x-1/2 rounded-full px-3 py-1 font-mono text-[11px] text-mist"
+        className="glass pointer-events-auto absolute left-3 top-3 rounded-full px-3 py-1 font-mono text-[11px] text-mist"
       >
         DEBUG {touch ? "· tap to open" : "· ` to open"}
       </button>

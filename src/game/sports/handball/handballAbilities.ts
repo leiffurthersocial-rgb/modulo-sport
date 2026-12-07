@@ -140,12 +140,25 @@ export function handballAbilityFor(characterAbilities: Record<string, string> | 
   return HANDBALL_ABILITIES[id && id in HANDBALL_ABILITIES ? id : ABILITY_ORDER[fallbackIndex % ABILITY_ORDER.length]];
 }
 
-export class AbilityState {
+/** Fields every sport's ability definition shares (HUD + charge logic). */
+export interface BaseAbilityDef {
+  id: string;
+  name: string;
+  glyph: string;
+  tagline: string;
+  description: string;
+  cooldown: number;
+  kind: "armed" | "timed" | "instant";
+  duration: number;
+  color: string;
+}
+
+export class AbilityState<D extends BaseAbilityDef = AbilityDef> {
   charge: number;
   /** Seconds left for timed abilities (or armed timeout). */
   left = 0;
   armed = false;
-  constructor(readonly def: AbilityDef, charge = 0.5) {
+  constructor(readonly def: D, charge = 0.5) {
     this.charge = charge;
   }
   get active() {

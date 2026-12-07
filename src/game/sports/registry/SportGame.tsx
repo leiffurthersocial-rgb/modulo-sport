@@ -10,6 +10,7 @@ import type { SportId } from "../types";
  */
 const GAME_COMPONENTS: Partial<Record<SportId, ComponentType>> = {
   handball: lazy(() => import("../handball/HandballGame").then((m) => ({ default: m.HandballGame }))),
+  volleyball: lazy(() => import("../volleyball/VolleyballGame").then((m) => ({ default: m.VolleyballGame }))),
 };
 
 export function SportGame() {

@@ -16,7 +16,7 @@ export function ResultsScreen() {
   if (!r) return null;
   const s = r.stats;
   const acc = s.shots ? Math.round((s.shotsOnTarget / s.shots) * 100) : 0;
-  const rows: Array<[string, string | number]> = [
+  const rows: Array<[string, string | number]> = r.rows ?? [
     ["Goals", s.goals],
     ["Assists", s.assists],
     ["Shots", s.shots],

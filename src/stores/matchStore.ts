@@ -61,6 +61,8 @@ export interface MatchResult {
   rating: number;
   headline: string;
   extra?: { label: string; value: string }[];
+  /** Sport-specific stat rows; replaces the default handball rows when set. */
+  rows?: Array<[string, string | number]>;
 }
 
 interface MatchState {
@@ -91,6 +93,10 @@ interface MatchState {
   /** 0 … 1 remaining while active. */
   abilityLeft: number;
   abilityArmed: boolean;
+  /** Sport-specific key hints (desktop) — overrides the default handball hints. */
+  customHints: Array<[string, string]> | null;
+  /** Sport-specific labels for the two big touch buttons. */
+  actionLabels: { primary: string; pass: string } | null;
   teamNames: [string, string];
   teamColors: [string, string];
   modeInfo: ModeInfo;
@@ -131,6 +137,8 @@ const initial = () => ({
   abilityCharge: 0,
   abilityLeft: 0,
   abilityArmed: false,
+  customHints: null as Array<[string, string]> | null,
+  actionLabels: null as { primary: string; pass: string } | null,
   teamNames: ["Lime", "Orange"] as [string, string],
   teamColors: ["#c6ff3d", "#ff7a2f"] as [string, string],
   modeInfo: {} as ModeInfo,

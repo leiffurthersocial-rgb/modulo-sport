@@ -1,6 +1,6 @@
 # modulo: Sport
 
-First-person 3D PE-class sports game for the browser. Handball is playable; volleyball, basketball and football are prepared as locked modules.
+First-person 3D PE-class sports game for the browser. Handball and volleyball are playable; basketball and football are prepared as locked modules.
 
 Built with Next.js, TypeScript, React Three Fiber / Three.js, Rapier physics, Zustand, Tailwind and Motion. Targets iPad Safari (landscape, touch) and desktop Safari / Chrome.
 
@@ -47,6 +47,10 @@ Or from the terminal: `npx vercel` (preview) and `npx vercel --prod`.
 
 Key bindings and sensitivities can be changed in Settings.
 
+**Volleyball:** hold Shoot to serve (power = flatter, riskier), Shoot = hit / spike toward the crosshair (jump at the net to spike), Pass = bump / set to the teammate you look at (third touch goes over). Without the ball, Pass calls for a set. Jumping at the net blocks automatically. The ring on the floor shows where the ball lands — lime means it's yours.
+
+**Debug mode:** press `` ` `` (backquote) in game, or tap the DEBUG chip. Time scale, freeze AI, infinite stamina, auto-charge abilities, physics debug, plus per-sport commands (give ball, set to me, spike at me, pick any ability, teleports, score). Add `?debug` to the URL to expose `window.__sim` for tinkering.
+
 ## Character abilities (handball)
 
 Every character has one signature ability (set per slot in `roster.ts` → `abilities.handball`). Abilities charge over time and faster with good plays (completed passes, steals, interceptions, goals). Only the player uses abilities for now (`AI_USES_ABILITIES` turns them on for AI players too).
@@ -63,6 +67,21 @@ Every character has one signature ability (set per slot in `roster.ts` → `abil
 | Focus | 4 s bullet time: the world slows to a third, you don't |
 
 Tuning lives in `src/game/sports/handball/handballAbilities.ts`.
+
+## Character abilities (volleyball)
+
+Set per slot in `roster.ts` → `abilities.volleyball`; tuning in `src/game/sports/volleyball/volleyballAbilities.ts` and `VolleyballSim.ts`.
+
+| Ability | Effect |
+| --- | --- |
+| Thunder Spike | Next serve or spike ~40% faster, can't be blocked, often shanked |
+| Knuckle Float | Next serve / hit wobbles in the air — the AI misreads it |
+| The Wall | Huge block reach; blocked balls drop straight down |
+| Pancake Dive | Dash to where the ball will land, with extra reach |
+| Sky Spike | Huge floaty jump with slow motion |
+| Magnet Dig | Double reach, balls bend to your hands, perfect passes |
+| Perfect Set | Perfect sets; the hitter (you or a teammate) gets a Hot Hand spike |
+| Focus | Bullet time: the world slows to a third, you don't |
 
 ## Project layout
 
@@ -83,7 +102,8 @@ src/
     sports/
       registry/         sport registry; each sport is a self-contained module
       handball/         rules, simulation, AI, modes, ball, goals
-      volleyball|basketball|football/   locked "coming soon" definitions
+      volleyball/                 VolleyballSim (custom ball physics + AI), scene, abilities
+      basketball|football/        locked "coming soon" definitions
 assets-src/             untouched source files (not served)
 public/assets/          optimised runtime assets
 ```

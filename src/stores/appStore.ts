@@ -26,6 +26,8 @@ export interface MatchSetup {
   duration: number; // seconds
   difficulty: Difficulty;
   rulesPreset: RulesPreset;
+  /** Volleyball: points needed to win the set. */
+  pointsToWin: number;
 }
 
 interface AppState {
@@ -63,6 +65,7 @@ export const useApp = create<AppState>()(
         duration: 180,
         difficulty: "normal",
         rulesPreset: "casual",
+        pointsToWin: 15,
       },
       paused: false,
       sessionKey: 0,
@@ -82,6 +85,13 @@ export const useApp = create<AppState>()(
       version: 1,
       // Only the player's choices persist; navigation always starts at the menu.
       partialize: (s) => ({ selectedCharacterId: s.selectedCharacterId, setup: s.setup }),
+      // Fill in setup fields added after the save was written.
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<AppState>;
+        const setup = { ...current.setup, ...(p.setup ?? {}) };
+        if (setup.modeId === "penalty-shootout") setup.modeId = "quick-match";
+        return { ...current, ...p, setup };
+      },
     },
   ),
 );

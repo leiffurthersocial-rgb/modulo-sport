@@ -14,6 +14,7 @@ export function TouchControls() {
   const hasBall = useMatch((s) => s.hasBall);
   const carry = useMatch((s) => s.carryRule);
   const charge = useMatch((s) => s.charge);
+  const labels = useMatch((s) => s.actionLabels);
   const setPaused = useApp((s) => s.setPaused);
   return (
     <div className="pointer-events-none absolute inset-0 select-none" style={{ touchAction: "none" }}>
@@ -23,10 +24,16 @@ export function TouchControls() {
         <div className="flex flex-col gap-3">
           <AbilityButton />
           {hasBall && carry === "school" && <ActionButton action="dribble" size="sm" label="Dribble" />}
-          {hasBall ? <ActionButton action="pass" size="md" label="Pass" /> : <ActionButton action="interact" size="md" label="Grab" />}
+          {labels ? (
+            <ActionButton action="pass" size="md" label={labels.pass} />
+          ) : hasBall ? (
+            <ActionButton action="pass" size="md" label="Pass" />
+          ) : (
+            <ActionButton action="interact" size="md" label="Grab" />
+          )}
           <ActionButton action="jump" size="sm" label="Jump" />
         </div>
-        <ActionButton action="primary" size="lg" label={hasBall ? "Shoot" : "Steal"} accent charge={charge} />
+        <ActionButton action="primary" size="lg" label={labels ? labels.primary : hasBall ? "Shoot" : "Steal"} accent charge={charge} />
       </div>
       <button
         onPointerDown={() => setPaused(true)}
