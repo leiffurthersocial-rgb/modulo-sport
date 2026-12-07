@@ -3,6 +3,7 @@ import type { RapierRigidBody } from "@react-three/rapier";
 import type { AvatarPose } from "@/game/characters/CharacterAvatar";
 import type { CharacterDefinition } from "@/game/characters/characterTypes";
 import type { PlayerStats } from "@/stores/matchStore";
+import type { AbilityState, FlightSpecial } from "./handballAbilities";
 
 export type TeamId = 0 | 1;
 export type Role = "field" | "keeper";
@@ -50,6 +51,16 @@ export interface Athlete {
   rolledFlight: number;
   /** UI only: this teammate is who the human's pass would go to right now. */
   passPreview: boolean;
+  /** Signature ability (null for keepers). */
+  ability: AbilityState | null;
+  /** Seconds knocked off balance (no control). */
+  stun: number;
+  /** Seconds of "Hot Hand" left (next shot deadly accurate). */
+  hotHand: number;
+  /** AI dash time left (Blink). */
+  burst: number;
+  /** 1 → 0 flash when an ability fires (visuals). */
+  abilityFlash: number;
   stats: PlayerStats;
 }
 
@@ -65,6 +76,10 @@ export interface FlightInfo {
   defendingTeam: TeamId | null;
   onTarget: boolean;
   startedAt: number;
+  /** Ability flavour of this throw (trail colour, keeper penalty). */
+  special?: FlightSpecial | null;
+  /** Multiplier on the Magnus effect (Banana Curve). */
+  magnusBoost?: number;
 }
 
 export type SimEvent =

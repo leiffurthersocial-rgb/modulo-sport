@@ -4,9 +4,24 @@ import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { CapsuleCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
+import { playerRuntime } from "@/game/player/playerRuntime";
 import { Groups } from "@/game/core/physicsGroups";
 import { CharacterAvatar, type AvatarPose } from "@/game/characters/CharacterAvatar";
 import type { Athlete } from "./handballTypes";
+
+/** Open cylinder (0…1 high) whose alpha fades from the floor upward. */
+const AURA_GEO = (() => {
+  const g = new THREE.CylinderGeometry(0.55, 0.62, 1, 24, 1, true);
+  g.translate(0, 0.5, 0);
+  const pos = g.getAttribute("position");
+  const col = new Float32Array(pos.count * 4);
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    col.set([1, 1, 1, Math.pow(1 - y, 1.6)], i * 4);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 4));
+  return g;
+})();
 
 /** Renders one AI athlete: kinematic capsule collider + animated avatar + team marker. */
 export function AthleteView({ athlete, color }: { athlete: Athlete; color: string }) {
@@ -14,6 +29,8 @@ export function AthleteView({ athlete, color }: { athlete: Athlete; color: strin
   const group = useRef<THREE.Group>(null);
   const marker = useRef<THREE.Mesh>(null);
   const ring = useRef<THREE.Mesh>(null);
+  const aura = useRef<THREE.Mesh>(null);
+  const abilityColor = athlete.ability?.def.color ?? "#ffffff";
   const glow = useRef(0);
   const pose = useRef<AvatarPose>(athlete.pose);
   const h = athlete.character.appearance.height;
@@ -38,6 +55,19 @@ export function AthleteView({ athlete, color }: { athlete: Athlete; color: strin
     if (marker.current) {
       marker.current.position.y = h + 0.35 + k * 0.1 + Math.sin(t / 300 + athlete.ai.personality.phase) * 0.03;
       marker.current.scale.setScalar(1 + k * 0.9);
+      // Fade the head marker out for players right next to the camera.
+      const near = Math.hypot(athlete.pos.x - playerRuntime.position.x, athlete.pos.z - playerRuntime.position.z);
+      const fade = THREE.MathUtils.clamp((near - 2.2) / 2, 0, 1);
+      (marker.current.material as THREE.MeshBasicMaterial).opacity = Math.max(fade, k);
+      marker.current.visible = fade > 0.02 || k > 0.02;
+    }
+    if (aura.current) {
+      const s = athlete.ability;
+      const on = !!s && (s.active || s.armed);
+      const strength = Math.max(on ? 0.75 + Math.sin(t / 90) * 0.2 : 0, athlete.abilityFlash);
+      aura.current.visible = strength > 0.02;
+      (aura.current.material as THREE.MeshBasicMaterial).opacity = strength * 0.55;
+      aura.current.scale.set(1 + athlete.abilityFlash * 0.8, h * 1.05, 1 + athlete.abilityFlash * 0.8);
     }
     if (ring.current) {
       ring.current.visible = k > 0.02;
@@ -53,13 +83,16 @@ export function AthleteView({ athlete, color }: { athlete: Athlete; color: strin
       </RigidBody>
       <group ref={group}>
         <CharacterAvatar character={athlete.character} pose={pose} bib={athlete.role === "keeper" ? "#2a2d31" : color} />
+        <mesh ref={aura} geometry={AURA_GEO} position-y={0} scale-y={h * 1.05} visible={false} renderOrder={5}>
+          <meshBasicMaterial color={abilityColor} vertexColors transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} toneMapped={false} />
+        </mesh>
         <mesh ref={ring} rotation-x={-Math.PI / 2} position-y={0.02} visible={false} renderOrder={4}>
           <ringGeometry args={[0.48, 0.62, 40]} />
           <meshBasicMaterial color={color} transparent opacity={0} depthWrite={false} toneMapped={false} />
         </mesh>
         <mesh ref={marker} rotation-x={Math.PI}>
           <coneGeometry args={[0.09, 0.16, 3]} />
-          <meshBasicMaterial color={color} toneMapped={false} />
+          <meshBasicMaterial color={color} toneMapped={false} transparent />
         </mesh>
       </group>
     </>

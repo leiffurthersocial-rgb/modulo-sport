@@ -23,6 +23,7 @@ export interface CharacterAnimationMap {
   jump?: string;
   celebrate?: string;
   keeperReady?: string;
+  stagger?: string;
 }
 
 export interface CharacterModelSpec {
@@ -65,6 +66,8 @@ export interface CharacterDefinition {
   description: string;
   appearance: CharacterAppearance;
   attributes: CharacterAttributes;
+  /** Signature ability per sport, e.g. `{ handball: "rocket" }`. */
+  abilities?: Record<string, string>;
   /** Optional custom model. Without it a stylised mannequin is used. */
   model?: CharacterModelSpec;
   /** Marks greybox slots that still need real data. */

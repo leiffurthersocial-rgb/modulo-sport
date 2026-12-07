@@ -21,6 +21,7 @@ export function TouchControls() {
       <LookArea />
       <div className="pointer-events-none absolute bottom-[max(1.5rem,env(safe-area-inset-bottom))] right-[max(1.5rem,env(safe-area-inset-right))] grid grid-cols-[auto_auto] items-end gap-3">
         <div className="flex flex-col gap-3">
+          <AbilityButton />
           {hasBall && carry === "school" && <ActionButton action="dribble" size="sm" label="Dribble" />}
           {hasBall ? <ActionButton action="pass" size="md" label="Pass" /> : <ActionButton action="interact" size="md" label="Grab" />}
           <ActionButton action="jump" size="sm" label="Jump" />
@@ -182,4 +183,42 @@ function LookArea() {
 
 function Hint({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cx("pointer-events-none absolute text-xs font-semibold uppercase tracking-[0.2em] text-white/25", className)}>{children}</div>;
+}
+
+/** Ability button: glyph inside a charge ring, glows when ready. */
+function AbilityButton() {
+  const glyph = useMatch((s) => s.abilityGlyph);
+  const color = useMatch((s) => s.abilityColor);
+  const charge = useMatch((s) => s.abilityCharge);
+  const left = useMatch((s) => s.abilityLeft);
+  const armed = useMatch((s) => s.abilityArmed);
+  if (!glyph) return null;
+  const ready = charge >= 1 && left === 0 && !armed;
+  const active = left > 0 || armed;
+  const fill = active ? (armed && left === 0 ? 1 : left) : charge;
+  return (
+    <button
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        InputManager.setVirtual("ability", true);
+      }}
+      onPointerUp={() => InputManager.setVirtual("ability", false)}
+      onPointerCancel={() => InputManager.setVirtual("ability", false)}
+      onContextMenu={(e) => e.preventDefault()}
+      className="pointer-events-auto relative grid h-16 w-16 place-items-center rounded-full font-display text-base font-bold backdrop-blur-md"
+      style={{
+        touchAction: "none",
+        background: ready ? color : "rgba(255,255,255,0.1)",
+        color: ready ? "#0e1013" : active ? color : "rgba(255,255,255,0.7)",
+        boxShadow: ready || active ? `0 0 18px ${color}` : undefined,
+      }}
+      aria-label="Ability"
+    >
+      <span
+        className="absolute inset-0 rounded-full"
+        style={{ background: `conic-gradient(${color} ${fill * 360}deg, transparent 0)`, mask: "radial-gradient(circle, transparent 62%, #000 64%)", WebkitMask: "radial-gradient(circle, transparent 62%, #000 64%)" }}
+      />
+      {glyph}
+    </button>
+  );
 }

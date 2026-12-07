@@ -42,14 +42,6 @@ export const handballSport: SportDefinition<HandballRules> = {
       options: { teamSize: false, duration: false, difficulty: true, rulesPreset: false },
     },
     {
-      id: "penalty-shootout",
-      name: "Penalty Shootout",
-      tagline: "Seven metres. Nerves of steel.",
-      description: "Alternate 7 m throws against the AI. Best of five, then sudden death.",
-      status: "playable",
-      options: { teamSize: false, duration: false, difficulty: true, rulesPreset: false },
-    },
-    {
       id: "training",
       name: "Training",
       tagline: "Accuracy under the clock.",
@@ -65,6 +57,7 @@ export const handballSport: SportDefinition<HandballRules> = {
     { action: "Sprint", keyboard: "Shift", touch: "Push stick to edge / Sprint" },
     { action: "Shoot (hold to charge)", keyboard: "Left mouse", touch: "Shoot" },
     { action: "Pass", keyboard: "Right mouse / Q", touch: "Pass" },
+    { action: "Character ability", keyboard: "C", touch: "Ability" },
     { action: "Dribble (school rules)", keyboard: "R", touch: "Dribble" },
     { action: "Jump / block", keyboard: "Space", touch: "Jump" },
     { action: "Pick up / steal", keyboard: "E", touch: "Grab" },

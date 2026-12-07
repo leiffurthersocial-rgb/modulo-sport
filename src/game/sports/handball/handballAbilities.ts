@@ -1,0 +1,512 @@
+import * as THREE from "three";
+import { InputManager } from "@/game/core/InputManager";
+import { AudioManager } from "@/game/core/audio/AudioManager";
+import { CameraEffects } from "@/game/core/CameraEffects";
+import { playerRuntime } from "@/game/player/playerRuntime";
+import { getMatch } from "@/stores/matchStore";
+import { getSettings } from "@/stores/settingsStore";
+import type { HandballSim } from "./HandballSim";
+import type { Athlete, FlightInfo } from "./handballTypes";
+import { clamp, rand } from "./handballMath";
+
+/**
+ * Character abilities for handball.
+ *
+ * Every character has one signature ability (set in the roster:
+ * `abilities.handball`). Abilities charge over time and faster through good
+ * play, the human fires theirs with the Ability key / button, and AI players
+ * use theirs with simple situational heuristics. All tuning lives in
+ * HANDBALL_ABILITIES so it can be rebalanced without touching game code.
+ */
+export type HandballAbilityId = "rocket" | "curve" | "bulldozer" | "blink" | "skyhook" | "magnet" | "playmaker" | "focus";
+
+/** Visual flavour carried by a ball flight. "hot" = hot-hand shot after a Playmaker pass. */
+export type FlightSpecial = HandballAbilityId | "hot";
+
+export interface AbilityDef {
+  id: HandballAbilityId;
+  name: string;
+  /** Two-letter glyph for buttons. */
+  glyph: string;
+  tagline: string;
+  description: string;
+  /** Seconds from empty to full charge. */
+  cooldown: number;
+  /** "armed": waits for the next shot · "timed": lasts `duration` · "instant". */
+  kind: "armed" | "timed" | "instant";
+  duration: number;
+  color: string;
+}
+
+export const HANDBALL_ABILITIES: Record<HandballAbilityId, AbilityDef> = {
+  rocket: {
+    id: "rocket",
+    name: "Rocket Arm",
+    glyph: "RA",
+    tagline: "Next shot is a missile.",
+    description: "Arms your next shot: ~45% faster, dead straight, leaves a fire trail. Keepers barely see it.",
+    cooldown: 22,
+    kind: "armed",
+    duration: 12,
+    color: "#ff6a2b",
+  },
+  curve: {
+    id: "curve",
+    name: "Banana Curve",
+    glyph: "BC",
+    tagline: "Bend it around the keeper.",
+    description: "Arms your next shot or pass with huge side-spin. Strafe left/right while throwing to pick the curl.",
+    cooldown: 18,
+    kind: "armed",
+    duration: 12,
+    color: "#4fd2ff",
+  },
+  bulldozer: {
+    id: "bulldozer",
+    name: "Bulldozer",
+    glyph: "BD",
+    tagline: "Nobody stops you.",
+    description: "4 s: +30% speed, unstealable, no step limit, and defenders in your way get knocked aside.",
+    cooldown: 24,
+    kind: "timed",
+    duration: 4,
+    color: "#ffb02e",
+  },
+  blink: {
+    id: "blink",
+    name: "Blink",
+    glyph: "BL",
+    tagline: "Now you see me…",
+    description: "Instant 4–5 m dash in your move direction. Defenders right next to you lose their footing.",
+    cooldown: 9,
+    kind: "instant",
+    duration: 0,
+    color: "#b6f0ff",
+  },
+  skyhook: {
+    id: "skyhook",
+    name: "Sky Hook",
+    glyph: "SH",
+    tagline: "Fly over the 6 m line.",
+    description: "Launches you into a huge, floaty jump with slow motion while you hold the ball. Shots from the air are hard to save.",
+    cooldown: 20,
+    kind: "timed",
+    duration: 3,
+    color: "#b89cff",
+  },
+  magnet: {
+    id: "magnet",
+    name: "Magnet Hands",
+    glyph: "MH",
+    tagline: "The ball comes to you.",
+    description: "6 s: loose balls and nearby passes bend into your hands, catches never fail, steals almost always work.",
+    cooldown: 22,
+    kind: "timed",
+    duration: 6,
+    color: "#ff4fa0",
+  },
+  playmaker: {
+    id: "playmaker",
+    name: "Playmaker",
+    glyph: "PM",
+    tagline: "Make everyone better.",
+    description: "7 s: laser-fast perfect passes. Whoever catches one gets a Hot Hand — their next shot is deadly accurate.",
+    cooldown: 22,
+    kind: "timed",
+    duration: 7,
+    color: "#ffd23f",
+  },
+  focus: {
+    id: "focus",
+    name: "Focus",
+    glyph: "FO",
+    tagline: "Everyone else slows down.",
+    description: "4 s of bullet time: the world moves at a third of the speed, you don't. AI with Focus gets a perfectly placed shot instead.",
+    cooldown: 26,
+    kind: "timed",
+    duration: 4,
+    color: "#e9f4ff",
+  },
+};
+
+/** AI players get (and use) their abilities too. Off for now: abilities are the human's edge. */
+export const AI_USES_ABILITIES = false;
+
+export const ABILITY_ORDER: HandballAbilityId[] = ["rocket", "curve", "bulldozer", "blink", "skyhook", "magnet", "playmaker", "focus"];
+
+export function handballAbilityFor(characterAbilities: Record<string, string> | undefined, fallbackIndex: number): AbilityDef {
+  const id = characterAbilities?.handball as HandballAbilityId | undefined;
+  return HANDBALL_ABILITIES[id && id in HANDBALL_ABILITIES ? id : ABILITY_ORDER[fallbackIndex % ABILITY_ORDER.length]];
+}
+
+export class AbilityState {
+  charge: number;
+  /** Seconds left for timed abilities (or armed timeout). */
+  left = 0;
+  armed = false;
+  constructor(readonly def: AbilityDef, charge = 0.5) {
+    this.charge = charge;
+  }
+  get active() {
+    return this.left > 0;
+  }
+  get ready() {
+    return this.charge >= 1 && !this.active;
+  }
+}
+
+const _v = new THREE.Vector3();
+const _w = new THREE.Vector3();
+
+export class AbilitySystem {
+  constructor(private sim: HandballSim) {}
+
+  init() {
+    for (const a of this.sim.athletes) {
+      if (a.role === "keeper" || (!a.isHuman && !AI_USES_ABILITIES)) {
+        a.ability = null;
+        continue;
+      }
+      const def = handballAbilityFor(a.character.abilities, this.sim.athletes.indexOf(a));
+      a.ability = new AbilityState(def, a.isHuman ? 0.6 : rand(0.15, 0.55));
+    }
+  }
+
+  is(a: Athlete | null | undefined, id: HandballAbilityId) {
+    return !!a?.ability && a.ability.def.id === id && a.ability.active;
+  }
+
+  /** Extra charge for good plays (human-tuned; AI gets a little too). */
+  reward(a: Athlete | null | undefined, amount: number) {
+    const s = a?.ability;
+    if (!s || s.active) return;
+    const before = s.charge;
+    s.charge = Math.min(1, s.charge + amount * (a!.isHuman ? 1 : 0.5));
+    if (a!.isHuman && before < 1 && s.charge >= 1) {
+      AudioManager.play("chime", 0.8, undefined, 4);
+      getMatch().toast({ kind: "achievement", title: `${s.def.name} ready`, subtitle: `Press ${abilityKeyLabel()} to use` });
+    }
+  }
+
+  // ---------------------------------------------------------------- frame
+  update(dt: number, realDt: number, live: boolean) {
+    const sim = this.sim;
+    for (const a of sim.athletes) {
+      const s = a.ability;
+      a.stun = Math.max(0, a.stun - dt);
+      a.abilityFlash = Math.max(0, a.abilityFlash - realDt * 1.6);
+      if (a.hotHand > 0) a.hotHand = Math.max(0, a.hotHand - dt);
+      if (!s) continue;
+      // Focus is timed in real seconds (the world is slowed while it runs).
+      const step = s.def.id === "focus" && a.isHuman ? realDt : dt;
+      if (s.left > 0) {
+        s.left = Math.max(0, s.left - step);
+        this.whileActive(a, s, dt);
+        if (s.left === 0) this.end(a, s);
+      } else if (live) {
+        const before = s.charge;
+        s.charge = Math.min(1, s.charge + dt / (s.def.cooldown * (a.isHuman ? 1 : 1.35)));
+        if (a.isHuman && before < 1 && s.charge >= 1) {
+          AudioManager.play("chime", 0.8, undefined, 4);
+          getMatch().toast({ kind: "achievement", title: `${s.def.name} ready`, subtitle: `Press ${abilityKeyLabel()} to use` });
+        }
+      }
+    }
+    if (!live) return;
+    const h = sim.human;
+    if (InputManager.wasPressed("ability")) {
+      if (h.ability?.ready) this.activate(h);
+      else if (h.ability) AudioManager.ui_("back");
+    }
+    for (const a of sim.athletes) if (!a.isHuman && a.ability?.ready) this.aiConsider(a);
+  }
+
+  activate(a: Athlete) {
+    const s = a.ability;
+    if (!s || !s.ready) return false;
+    s.charge = 0;
+    s.armed = s.def.kind === "armed";
+    s.left = s.def.kind === "instant" ? 0 : s.def.duration;
+    const sim = this.sim;
+    const human = a.isHuman;
+    const near = human || a.pos.distanceTo(sim.human.pos) < 14;
+    if (near) AudioManager.play("impact", human ? 0.55 : 0.3, human ? undefined : a.pos);
+    if (human) {
+      CameraEffects.kickFov(5);
+      CameraEffects.impulse(0.12);
+      getMatch().toast({ kind: "streak", title: s.def.name, subtitle: s.def.tagline });
+    } else if (near) {
+      getMatch().toast({ kind: "info", title: `${a.name}: ${s.def.name}` });
+    }
+    a.abilityFlash = 1;
+
+    switch (s.def.id) {
+      case "blink":
+        this.blink(a);
+        break;
+      case "skyhook":
+        if (human) {
+          playerRuntime.launch = 7.6 * Math.sqrt(a.factors.jumping);
+          playerRuntime.gravityScale = 0.42;
+        } else s.armed = true;
+        break;
+      case "focus":
+        if (human) {
+          CameraEffects.forceSlow(0.33, s.def.duration);
+          playerRuntime.timeImmune = true;
+        } else s.armed = true;
+        break;
+    }
+    return true;
+  }
+
+  private end(a: Athlete, s: AbilityState) {
+    s.armed = false;
+    if (!a.isHuman) return;
+    if (s.def.id === "skyhook") playerRuntime.gravityScale = 1;
+    if (s.def.id === "focus") {
+      playerRuntime.timeImmune = false;
+      CameraEffects.forceSlow(1, 0);
+    }
+  }
+
+  private whileActive(a: Athlete, s: AbilityState, dt: number) {
+    const sim = this.sim;
+    switch (s.def.id) {
+      case "bulldozer": {
+        // Knock defenders out of the way.
+        for (const o of sim.opponents(a)) {
+          if (o.role === "keeper" || o.stun > 0) continue;
+          const d = Math.hypot(o.pos.x - a.pos.x, o.pos.z - a.pos.z);
+          if (d > 1.15) continue;
+          _v.set(o.pos.x - a.pos.x, 0, o.pos.z - a.pos.z).normalize();
+          if (o.isHuman) {
+            playerRuntime.dash.set(_v.x * 9, 0.18, _v.z * 9);
+            CameraEffects.impulse(0.35);
+          } else {
+            o.vel.set(_v.x * 6.5, 0, _v.z * 6.5);
+            o.stun = 1.1;
+            o.pose.action = "stagger";
+            o.pose.actionTime = 0;
+          }
+          AudioManager.play("impact", 0.45, o.pos);
+          if (a.isHuman) CameraEffects.impulse(0.15);
+        }
+        break;
+      }
+      case "magnet": {
+        // Bend loose balls / passes toward the magnet's hands.
+        const b = sim.ball;
+        if (b.holder || !b.body) break;
+        const f = b.flight;
+        if (f && f.thrower === a && sim.time - f.startedAt < 0.4) break;
+        if (f?.kind === "shot" && f.thrower?.team === a.team) break;
+        const chest = _v.set(a.pos.x, a.pos.y + 1.2, a.pos.z);
+        const to = _w.copy(chest).sub(b.pos);
+        const d = to.length();
+        if (d > 6.5 || d < 0.05) break;
+        const pull = (1 - d / 6.5) * 34 + 6;
+        to.multiplyScalar((pull * dt * b.body.mass()) / d);
+        b.body.applyImpulse({ x: to.x, y: to.y + 9.81 * 0.4 * dt * b.body.mass(), z: to.z }, true);
+        break;
+      }
+      case "skyhook": {
+        if (!a.isHuman) break;
+        const airborne = !playerRuntime.grounded || playerRuntime.launch > 0;
+        if (airborne && sim.ball.holder === a) CameraEffects.forceSlow(0.5, 0.15);
+        // Ends on landing.
+        if (playerRuntime.grounded && playerRuntime.airTime === 0 && s.def.duration - s.left > 0.3) s.left = Math.min(s.left, 0.0001);
+        break;
+      }
+    }
+  }
+
+  private blink(a: Athlete) {
+    const sim = this.sim;
+    let dir: THREE.Vector3;
+    if (a.isHuman) {
+      const m = InputManager.getMove();
+      const yaw = playerRuntime.yaw;
+      const fx = -Math.sin(yaw);
+      const fz = -Math.cos(yaw);
+      const rx = Math.cos(yaw);
+      const rz = -Math.sin(yaw);
+      const mx = m.x;
+      const my = Math.abs(m.x) + Math.abs(m.y) < 0.1 ? 1 : m.y;
+      dir = new THREE.Vector3(fx * my + rx * mx, 0, fz * my + rz * mx).normalize();
+      playerRuntime.dash.set(dir.x * 21, 0.21, dir.z * 21);
+      CameraEffects.kickFov(10);
+    } else {
+      const g = sim.targetGoal(a.team);
+      dir = new THREE.Vector3(g.x - a.pos.x, 0, -a.pos.z * 0.6).normalize();
+      a.burst = 0.22;
+      a.vel.set(dir.x * 18, 0, dir.z * 18);
+    }
+    // Defenders right next to you stumble.
+    for (const o of sim.opponents(a)) {
+      if (o.role === "keeper" || o.isHuman) continue;
+      if (o.pos.distanceTo(a.pos) < 2.2) {
+        o.stun = 0.8;
+        o.pose.action = "stagger";
+        o.pose.actionTime = 0;
+      }
+    }
+    a.carryDistance = Math.max(0, a.carryDistance - 2); // a blink is one step, not three
+  }
+
+  // ---------------------------------------------------------------- hooks used by the sim
+  speedFactor(a: Athlete) {
+    if (this.is(a, "bulldozer")) return 1.3;
+    return 1;
+  }
+
+  carryExempt(a: Athlete) {
+    return this.is(a, "bulldozer");
+  }
+
+  stealImmune(a: Athlete) {
+    return this.is(a, "bulldozer");
+  }
+
+  catchRadiusFactor(a: Athlete) {
+    return this.is(a, "magnet") ? 2.2 : 1;
+  }
+
+  catchCertain(a: Athlete) {
+    return this.is(a, "magnet");
+  }
+
+  stealFactor(a: Athlete) {
+    return this.is(a, "magnet") ? 3 : 1;
+  }
+
+  /** Modifies a pass before it is thrown. Returns the flight special (for visuals). */
+  modifyPass(from: Athlete, to: Athlete, speed: number, error: number): { speed: number; error: number; special: FlightSpecial | null; spin: number } {
+    if (this.is(from, "playmaker")) {
+      to.hotHand = 6;
+      return { speed: speed * 1.6, error: 0, special: "playmaker", spin: 0 };
+    }
+    const s = from.ability;
+    if (s?.armed && s.def.id === "curve" && from.isHuman) {
+      s.armed = false;
+      s.left = 0;
+      const strafe = InputManager.getMove().x;
+      return { speed, error, special: "curve", spin: Math.sign(strafe) || 1 };
+    }
+    return { speed, error, special: null, spin: 0 };
+  }
+
+  /**
+   * Modifies a shot in place (velocity / spin) and returns flight extras.
+   * Called by the sim for every shot.
+   */
+  modifyShot(a: Athlete, from: THREE.Vector3, vel: THREE.Vector3, spin: THREE.Vector3): { special: FlightSpecial | null; magnusBoost: number } {
+    const s = a.ability;
+    let special: FlightSpecial | null = null;
+    let magnusBoost = 1;
+    const consume = () => {
+      if (!s) return;
+      s.armed = false;
+      s.left = 0;
+    };
+    if (s?.armed && s.def.id === "rocket") {
+      const sp = vel.length();
+      vel.multiplyScalar(Math.min(34, sp * 1.45) / sp);
+      special = "rocket";
+      consume();
+      if (a.isHuman || a.pos.distanceTo(this.sim.human.pos) < 16) CameraEffects.impulse(a.isHuman ? 0.4 : 0.15);
+    } else if (s?.armed && s.def.id === "curve") {
+      let side: number;
+      if (a.isHuman) side = Math.sign(InputManager.getMove().x) || 1;
+      else side = Math.sign(-from.z * Math.sign(vel.x || 1)) || 1;
+      // Lateral Magnus force = -wy·|v|·right, so wy = -side·W curls to `side`.
+      spin.set(spin.x * 0.3, -side * 70, spin.z * 0.3);
+      if (!a.isHuman) {
+        // AI aims outside the post and lets the curl bring it back.
+        const right = _v.set(-vel.z, 0, vel.x).normalize();
+        vel.addScaledVector(right, -side * 2.2);
+      }
+      magnusBoost = 3.5;
+      special = "curve";
+      consume();
+    } else if (s?.armed && (s.def.id === "skyhook" || s.def.id === "focus") && !a.isHuman) {
+      special = s.def.id;
+      consume();
+    } else if (a.isHuman && this.is(a, "skyhook") && !playerRuntime.grounded) {
+      special = "skyhook";
+    } else if (a.hotHand > 0) {
+      special = "hot";
+      a.hotHand = 0;
+      vel.multiplyScalar(1.15);
+    }
+    return { special, magnusBoost };
+  }
+
+  /** Multiplier on the keeper's save probability for a flight. */
+  saveFactor(f: FlightInfo) {
+    switch (f.special) {
+      case "rocket":
+        return 0.4;
+      case "curve":
+        return 0.55;
+      case "skyhook":
+        return 0.5;
+      case "hot":
+        return 0.55;
+      case "focus":
+        return 0.6;
+      default:
+        return 1;
+    }
+  }
+
+  /** AI shots with a perfect-aim ability skip aim error. */
+  aiAimFactor(a: Athlete) {
+    const s = a.ability;
+    if (a.hotHand > 0) return 0.15;
+    if (s?.armed && (s.def.id === "focus" || s.def.id === "skyhook")) return 0.2;
+    return 1;
+  }
+
+  // ---------------------------------------------------------------- AI usage
+  private aiConsider(a: Athlete) {
+    const sim = this.sim;
+    const s = a.ability!;
+    const ball = sim.ball;
+    const holding = ball.holder === a;
+    if (Math.random() > 0.08) return; // don't fire the instant it's ready
+    const g = sim.targetGoal(a.team);
+    const distGoal = Math.hypot(g.x - a.pos.x, a.pos.z);
+    const nearestOpp = Math.min(...sim.opponents(a).filter((o) => o.role !== "keeper").map((o) => o.pos.distanceTo(a.pos)), 99);
+    switch (s.def.id) {
+      case "rocket":
+      case "curve":
+      case "skyhook":
+      case "focus":
+        if (holding && distGoal < 12) this.activate(a);
+        break;
+      case "bulldozer":
+        if (holding && nearestOpp < 3.2 && distGoal < 16) this.activate(a);
+        break;
+      case "blink":
+        if (holding && nearestOpp < 2.2) this.activate(a);
+        break;
+      case "playmaker":
+        if (holding && sim.teammates(a).some((m) => m.role === "field" && m.pos.distanceTo(a.pos) < 14)) this.activate(a);
+        break;
+      case "magnet": {
+        const f = ball.flight;
+        const threat = !ball.holder && ball.pos.distanceTo(a.pos) < 6 && (!f || f.thrower?.team !== a.team);
+        if (threat) this.activate(a);
+        break;
+      }
+    }
+  }
+}
+
+export function abilityKeyLabel() {
+  if (InputManager.touchMode) return "Ability";
+  return getSettings().bindings.ability.replace(/^Key/, "").replace(/^Digit/, "");
+}
+
+export const clampCharge = (v: number) => clamp(v, 0, 1);

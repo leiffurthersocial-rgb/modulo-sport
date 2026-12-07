@@ -71,6 +71,10 @@ export function PlayerController({ spawn, spawnYaw, bodyHeight, factors, jumpEna
     playerRuntime.stamina = 1;
     playerRuntime.frozen = false;
     playerRuntime.speedMultiplier = 1;
+    playerRuntime.launch = 0;
+    playerRuntime.gravityScale = 1;
+    playerRuntime.timeImmune = false;
+    playerRuntime.dash.set(0, 0, 0);
     playerRuntime.velocity.set(0, 0, 0);
     move.current = createMovementState();
     playerRuntime.teleport = (p, yaw) => {
@@ -93,7 +97,7 @@ export function PlayerController({ spawn, spawnYaw, bodyHeight, factors, jumpEna
     const kcc = controller.current;
     const realDt = Math.min(rawDelta, 0.05);
     const fx = CameraEffects.offsets;
-    const dt = realDt * CameraEffects.timeScale;
+    const dt = playerRuntime.timeImmune ? realDt : realDt * CameraEffects.timeScale;
     const s = getSettings();
 
     // ---- Look (real time, never slowed)
@@ -112,7 +116,7 @@ export function PlayerController({ spawn, spawnYaw, bodyHeight, factors, jumpEna
         acceleration: 32 * factors.agility,
         deceleration: 26 * factors.agility,
         airControl: 0.35,
-        gravity: 22,
+        gravity: 22 * playerRuntime.gravityScale,
         jumpSpeed: jumpEnabled ? 5.6 * Math.sqrt(factors.jumping) : 0,
         staminaDrain: 0.2 / factors.stamina,
         staminaRegen: 0.14 * factors.stamina,
@@ -133,6 +137,19 @@ export function PlayerController({ spawn, spawnYaw, bodyHeight, factors, jumpEna
         },
         dt,
       );
+
+      // ---- Ability overrides: launches and dashes
+      if (playerRuntime.launch > 0) {
+        state.velocity.y = playerRuntime.launch;
+        state.grounded = false;
+        playerRuntime.launch = 0;
+      }
+      const dash = playerRuntime.dash;
+      if (dash.y > 0) {
+        state.velocity.x = dash.x;
+        state.velocity.z = dash.z;
+        dash.y = Math.max(0, dash.y - dt);
+      }
 
       // ---- Collide & slide
       const desired = tmp.current.desired.copy(state.velocity).multiplyScalar(dt);

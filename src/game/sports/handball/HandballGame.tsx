@@ -16,6 +16,7 @@ import { rulesForPreset } from "./handballRules";
 import type { HandballModeId, TrainingState } from "./handballModes";
 import { playerRuntime } from "@/game/player/playerRuntime";
 import { GoalAreaZone } from "./GoalAreaZone";
+import { AbilityState, HANDBALL_ABILITIES } from "./handballAbilities";
 import { HandballGoal } from "./HandballGoal";
 import { HandballBall } from "./HandballBall";
 import { AthleteView } from "./AthleteView";
@@ -53,6 +54,7 @@ export function HandballGame() {
     w.__sim = sim;
     w.__player = playerRuntime;
     w.__THREE = THREE;
+    w.__abilities = { HANDBALL_ABILITIES, AbilityState };
     return () => {
       delete w.__sim;
       delete w.__player;
@@ -75,7 +77,8 @@ export function HandballGame() {
     const active = app.screen === "game" && !app.paused;
     InputManager.enabled = active;
     if (!active) return;
-    sim.update(Math.min(delta, 0.05) * CameraEffects.timeScale);
+    const real = Math.min(delta, 0.05);
+    sim.update(real * CameraEffects.timeScale, real);
   }, -25);
 
   const others = sim.athletes.filter((a) => !a.isHuman);

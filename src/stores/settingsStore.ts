@@ -13,6 +13,7 @@ export type BindableAction =
   | "jump"
   | "interact"
   | "shoot"
+  | "ability"
   | "pass"
   | "dribble"
   | "pause";
@@ -28,6 +29,7 @@ export const DEFAULT_BINDINGS: KeyBindings = {
   jump: "Space",
   interact: "KeyE",
   shoot: "KeyF",
+  ability: "KeyC",
   pass: "KeyQ",
   dribble: "KeyR",
   pause: "Escape",

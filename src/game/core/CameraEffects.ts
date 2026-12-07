@@ -33,6 +33,17 @@ class CameraEffectsImpl {
     this.slowMoUntil = performance.now() + seconds * 1000;
   }
 
+  /** Gameplay slow-motion (abilities): ignores the cosmetic slow-mo setting. scale 1 / 0 s cancels. */
+  forceSlow(scale: number, seconds: number) {
+    if (seconds <= 0) {
+      this.slowMoUntil = 0;
+      return;
+    }
+    this.slowMoScale = scale;
+    this.slowMoUntil = Math.max(this.slowMoUntil, performance.now() + seconds * 1000);
+    if (this.slowMoScale !== scale) this.slowMoScale = scale;
+  }
+
   clear() {
     this.trauma = 0;
     this.fovKick = 0;

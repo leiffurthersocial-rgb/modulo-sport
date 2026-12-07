@@ -19,6 +19,8 @@ export function Hud({ touch }: { touch: boolean }) {
       <Toasts />
       <Crosshair />
       <BottomLeft />
+      <AbilityVignette />
+      {!touch && <AbilityWidget />}
       {!touch && <ActionHints />}
     </div>
   );
@@ -57,18 +59,6 @@ function Scoreboard() {
         <div className="glass flex items-center gap-3 rounded-full px-4 py-1 text-xs">
           {info.label && <span className="font-semibold text-chalk">{info.label}</span>}
           {info.value && <span className="text-mist">{info.value}</span>}
-        </div>
-      )}
-      {info.shootout && (
-        <div className="glass flex flex-col gap-1 rounded-2xl px-3 py-2">
-          {info.shootout.map((row, t) => (
-            <div key={t} className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full" style={{ background: colors[t] }} />
-              {Array.from({ length: Math.max(5, row.length) }, (_, i) => (
-                <span key={i} className={cx("h-3 w-3 rounded-full border", row[i] === true ? "border-accent bg-accent" : row[i] === false ? "border-away bg-away/60" : "border-white/25")} />
-              ))}
-            </div>
-          ))}
         </div>
       )}
     </div>
@@ -226,6 +216,74 @@ function ActionHints() {
           <span className="glass rounded-md px-2 py-0.5 font-mono font-semibold">{key}</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Tinted screen edges while the human's ability is active / armed. */
+function AbilityVignette() {
+  const color = useMatch((s) => s.abilityColor);
+  const left = useMatch((s) => s.abilityLeft);
+  const armed = useMatch((s) => s.abilityArmed);
+  const on = left > 0 || armed;
+  return (
+    <div
+      className="absolute inset-0 transition-opacity duration-300"
+      style={{
+        opacity: on ? (armed && left === 0 ? 0.55 : 0.85) : 0,
+        background: `radial-gradient(ellipse at center, transparent 55%, ${color}40 80%, ${color}90 100%)`,
+      }}
+    />
+  );
+}
+
+/** Desktop ability indicator: glyph in a charge ring, name and key. */
+function AbilityWidget() {
+  const name = useMatch((s) => s.abilityName);
+  const glyph = useMatch((s) => s.abilityGlyph);
+  const color = useMatch((s) => s.abilityColor);
+  const desc = useMatch((s) => s.abilityDescription);
+  const charge = useMatch((s) => s.abilityCharge);
+  const left = useMatch((s) => s.abilityLeft);
+  const armed = useMatch((s) => s.abilityArmed);
+  const key = useSettings((s) => s.bindings.ability).replace(/^Key/, "").replace(/^Digit/, "");
+  if (!name) return null;
+  const ready = charge >= 1 && left === 0 && !armed;
+  const active = left > 0 || armed;
+  const r = 26;
+  const c = 2 * Math.PI * r;
+  const fill = active ? (armed && left === 0 ? 1 : left) : charge;
+  return (
+    <div className="absolute bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-6 flex items-center gap-3">
+      <div className={cx("relative grid h-16 w-16 place-items-center", ready && "animate-pulse")}>
+        <svg width="64" height="64" viewBox="0 0 64 64" className="absolute inset-0">
+          <circle cx="32" cy="32" r={r} fill="rgba(15,17,20,0.55)" stroke="rgba(255,255,255,0.12)" strokeWidth="5" />
+          <circle
+            cx="32"
+            cy="32"
+            r={r}
+            fill="none"
+            stroke={color}
+            strokeWidth="5"
+            strokeLinecap="round"
+            strokeDasharray={`${c * fill} ${c}`}
+            transform="rotate(-90 32 32)"
+            style={{ filter: ready || active ? `drop-shadow(0 0 6px ${color})` : undefined, opacity: ready || active ? 1 : 0.6 }}
+          />
+        </svg>
+        <span className="relative font-display text-lg font-bold" style={{ color: ready || active ? color : "rgba(255,255,255,0.6)" }}>
+          {glyph}
+        </span>
+      </div>
+      <div className="flex flex-col">
+        <span className="text-sm font-semibold text-chalk">{name}</span>
+        <span className="text-xs text-mist">
+          {active ? (armed && left === 0 ? "Armed — shoot!" : "Active") : ready ? desc : `Charging ${Math.round(charge * 100)}%`}
+        </span>
+      </div>
+      <span className={cx("glass rounded-md px-2 py-0.5 font-mono text-xs font-semibold", ready && "text-ink")} style={ready ? { background: color } : undefined}>
+        {key}
+      </span>
     </div>
   );
 }

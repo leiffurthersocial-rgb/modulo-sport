@@ -80,12 +80,14 @@ function fieldAI(sim: HandballSim, a: Athlete, dt: number) {
     const d = Math.hypot(holder.pos.x - a.pos.x, holder.pos.z - a.pos.z);
     if (d < 1.2 && a.ai.stealCooldown === 0) {
       a.ai.stealCooldown = rand(1.0, 1.8) / (0.5 + a.ai.personality.aggression);
-      let p = sim.skill.stealChance * a.factors.agility;
+      let p = sim.skill.stealChance * a.factors.agility * sim.abilities.stealFactor(a);
       if (holder.isHuman) p *= holder.dribbling ? 0.65 : 0.8;
+      if (sim.abilities.stealImmune(holder)) p = 0;
       if (holder.role === "keeper") p = 0;
       if (Math.random() < p) {
         holder.stats.turnovers++;
         a.stats.steals++;
+        sim.abilities.reward(a, 0.2);
         if (holder.isHuman) {
           sim.passStreak = 0;
           getMatch().toast({ kind: "warning", title: "Ball stolen", subtitle: a.name });
@@ -183,7 +185,7 @@ export function aiShoot(sim: HandballSim, a: Athlete, penalty: boolean) {
   release.y += 0.4;
   const target = new THREE.Vector3(g.x + g.dir * 0.3, rand(0.25, gh - 0.25), side * rand(0.35, 0.92) * (gw - 0.12));
   const dist = release.distanceTo(target);
-  const err = sim.skill.aimError * dist * (penalty ? 0.8 : 1);
+  const err = sim.skill.aimError * dist * (penalty ? 0.8 : 1) * sim.abilities.aiAimFactor(a);
   target.y += rand(-err, err);
   target.z += rand(-err, err);
   const speed = (penalty ? rand(14, 19) : rand(12.5, 18.5)) * a.factors.shooting;
@@ -354,7 +356,7 @@ function keeperAI(sim: HandballSim, k: Athlete, dt: number, live: boolean) {
         }
         sim.passTo(k, best, sim.skill.passError);
       } else {
-        // Nobody to pass to (free play / shootout): roll it back out.
+        // Nobody to pass to (free play): roll it back out.
         const from = sim.holdPoint(k, new THREE.Vector3());
         const to = new THREE.Vector3(g.x + inward * 8, 0.2, rand(-3, 3));
         sim.throwBall(k, from, ballisticVelocity(from, to, 8), "loose");
@@ -396,6 +398,21 @@ function keeperAI(sim: HandballSim, k: Athlete, dt: number, live: boolean) {
 
 // ---------------------------------------------------------------------------- locomotion
 function move(sim: HandballSim, a: Athlete, dt: number) {
+  // Knocked off balance / mid-dash: momentum only, no steering.
+  if (a.stun > 0 || a.burst > 0) {
+    a.burst = Math.max(0, a.burst - dt);
+    if (a.stun > 0) a.vel.multiplyScalar(Math.max(0, 1 - dt * 3.5));
+    a.pos.x += a.vel.x * dt;
+    a.pos.z += a.vel.z * dt;
+    const hx = sim.cfg.hall.length / 2 - 0.45;
+    const hz = sim.cfg.hall.width / 2 - 0.45;
+    a.pos.x = clamp(a.pos.x, -hx, hx);
+    a.pos.z = clamp(a.pos.z, -hz, hz);
+    if (a.role !== "keeper" && sim.phase === "live" && sim.cfg.rules.goalAreaRule) keepOutOfGoalArea(sim, a.pos, 0.02);
+    a.pose.speed = Math.hypot(a.vel.x, a.vel.z);
+    a.body?.setNextKinematicTranslation({ x: a.pos.x, y: a.pos.y, z: a.pos.z });
+    return;
+  }
   _a.copy(a.ai.target).sub(a.pos).setY(0);
   const dist = _a.length();
   const keeper = a.role === "keeper";
@@ -404,6 +421,7 @@ function move(sim: HandballSim, a: Athlete, dt: number) {
   if (keeper) maxSpeed = (a.ai.diving ? 6.5 : 3.5) * sim.skill.speedFactor;
   else maxSpeed = (dist > 3.5 ? 6.3 : dist > 1.2 ? 4.4 : dist * 3.2) * sim.skill.speedFactor * a.factors.speed * (1 - a.ai.personality.laziness * 0.15);
   if (holding) maxSpeed *= 0.85;
+  maxSpeed *= sim.abilities.speedFactor(a);
   if (sim.phase !== "live" && sim.phase !== "goal") maxSpeed = Math.min(maxSpeed, dist * 2);
   if (sim.phase === "countdown") maxSpeed = 0;
   if (dist < 0.08) maxSpeed = 0;

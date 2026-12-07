@@ -14,7 +14,7 @@ import type { CharacterDefinition } from "./characterTypes";
  * character's configured colours; with `model.url` it loads the GLB and maps
  * its animation clips. Both are driven by the same `AvatarPose` object.
  */
-export type AvatarAction = "idle" | "run" | "throw" | "catch" | "celebrate" | "keeper" | "jump";
+export type AvatarAction = "idle" | "run" | "throw" | "catch" | "celebrate" | "keeper" | "jump" | "stagger";
 
 export interface AvatarPose {
   speed: number; // m/s
@@ -216,7 +216,7 @@ function Mannequin({ character, pose, bib, castShadow = true }: AvatarProps) {
 }
 
 // ---------------------------------------------------------------- GLB support
-const ONE_SHOT = new Set(["throw", "catch", "jump"]);
+const ONE_SHOT = new Set(["throw", "catch", "jump", "stagger"]);
 
 /**
  * Skinned GLB avatar. Each instance gets its own skeleton (SkeletonUtils.clone)

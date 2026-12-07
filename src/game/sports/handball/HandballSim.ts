@@ -1,3 +1,4 @@
+import { AbilitySystem, type FlightSpecial } from "./handballAbilities";
 import * as THREE from "three";
 import type { RapierRigidBody } from "@react-three/rapier";
 import { AudioManager } from "@/game/core/audio/AudioManager";
@@ -37,7 +38,7 @@ const _look = new THREE.Vector3();
  * HandballSim — the complete handball simulation, independent of React.
  * Owns athletes, ball possession, throwing/catching, rule enforcement,
  * goal detection and the match phase machine. The mode controller adds
- * mode-specific flow (quick match, free play, shootout, training).
+ * mode-specific flow (quick match, free play, training).
  */
 export class HandballSim {
   readonly cfg: SimConfig;
@@ -83,6 +84,7 @@ export class HandballSim {
   callForPassUntil = 0;
   /** Sim time the human last had the ball; teammates feed them more the longer it's been. */
   humanLastBall = 0;
+  readonly abilities: AbilitySystem = new AbilitySystem(this);
 
   constructor(cfg: SimConfig) {
     this.cfg = cfg;
@@ -98,6 +100,7 @@ export class HandballSim {
     getMatch().reset();
     this.mode = createModeController(this);
     this.mode.setupTeams();
+    this.abilities.init();
     getMatch().patch({ teamNames: TEAM_NAMES, teamColors: TEAM_COLORS, carryRule: cfg.rules.carryRule, maxSteps: cfg.rules.maxSteps });
   }
 
@@ -130,6 +133,11 @@ export class HandballSim {
       holdTime: 0,
       carryDistance: 0,
       passPreview: false,
+      ability: null,
+      stun: 0,
+      hotHand: 0,
+      burst: 0,
+      abilityFlash: 0,
       dribbling: false,
       hasDribbled: false,
       catchCooldown: 0,
@@ -287,7 +295,15 @@ export class HandballSim {
   }
 
   /** Release the ball with a velocity. */
-  throwBall(a: Athlete, from: THREE.Vector3, velocity: THREE.Vector3, kind: "shot" | "pass" | "loose", receiver: Athlete | null = null, spin?: THREE.Vector3) {
+  throwBall(
+    a: Athlete,
+    from: THREE.Vector3,
+    velocity: THREE.Vector3,
+    kind: "shot" | "pass" | "loose",
+    receiver: Athlete | null = null,
+    spin?: THREE.Vector3,
+    extra?: { special: FlightSpecial | null; magnusBoost?: number },
+  ) {
     const b = this.ball;
     const body = b.body;
     b.holder = null;
@@ -298,6 +314,18 @@ export class HandballSim {
     this.flightCounter++;
     let defendingTeam: TeamId | null = null;
     let onTarget = false;
+    let special: FlightSpecial | null = null;
+    let magnusBoost = 1;
+    if (kind === "shot") {
+      const s = spin ?? new THREE.Vector3(-velocity.z, 0, velocity.x).normalize().multiplyScalar(-velocity.length() * 0.6);
+      const mod = this.abilities.modifyShot(a, from, velocity, s);
+      special = mod.special;
+      magnusBoost = mod.magnusBoost;
+      spin = s;
+    } else if (extra) {
+      special = extra.special;
+      magnusBoost = extra.magnusBoost ?? 1;
+    }
     if (kind === "shot") {
       const goal = this.targetGoal(a.team);
       defendingTeam = goal.team;
@@ -314,6 +342,8 @@ export class HandballSim {
       defendingTeam,
       onTarget,
       startedAt: this.time,
+      special,
+      magnusBoost,
     };
     if (body) {
       body.setTranslation({ x: from.x, y: from.y, z: from.z }, true);
@@ -358,15 +388,22 @@ export class HandballSim {
   /** AI pass helper: computes a leading ballistic pass to `to`. */
   passTo(from: Athlete, to: Athlete, error = 0) {
     const release = this.holdPoint(from, _v.clone());
-    const lead = to.isHuman ? 0.25 : 0.45;
+    const base = clamp(7 + release.distanceTo(to.pos) * 0.55, 8, 15) * from.factors.passing;
+    const mod = this.abilities.modifyPass(from, to, base, error);
+    const lead = (to.isHuman ? 0.25 : 0.45) * (base / mod.speed);
     const target = to.pos.clone().addScaledVector(to.vel, lead);
     target.y = to.pos.y + 1.25;
-    target.x += rand(-error, error);
-    target.z += rand(-error, error);
-    const dist = release.distanceTo(target);
-    const speed = clamp(7 + dist * 0.55, 8, 15) * from.factors.passing;
-    const vel = ballisticVelocity(release, target, speed);
-    this.throwBall(from, release, vel, "pass", to);
+    target.x += rand(-mod.error, mod.error);
+    target.z += rand(-mod.error, mod.error);
+    const vel = ballisticVelocity(release, target, mod.speed);
+    let spin: THREE.Vector3 | undefined;
+    if (mod.special === "curve") {
+      // Throw wide on the opposite side and let the curl bring it in.
+      const right = new THREE.Vector3(-vel.z, 0, vel.x).normalize();
+      vel.addScaledVector(right, -mod.spin * 2.4);
+      spin = new THREE.Vector3(0, -mod.spin * 60, 0);
+    }
+    this.throwBall(from, release, vel, "pass", to, spin, { special: mod.special, magnusBoost: mod.special === "curve" ? 3.2 : 1 });
     this.ball.lastPass = { from, to, time: this.time };
   }
 
@@ -383,7 +420,7 @@ export class HandballSim {
   }
 
   // ------------------------------------------------------------------ frame update
-  update(dt: number) {
+  update(dt: number, realDt = dt) {
     this.time += dt;
     this.syncHuman(dt);
     this.mode.update(dt);
@@ -391,7 +428,7 @@ export class HandballSim {
     for (const a of this.athletes) {
       a.catchCooldown = Math.max(0, a.catchCooldown - dt);
       a.pose.actionTime += dt;
-      if ((a.pose.action === "throw" && a.pose.actionTime > 0.5) || (a.pose.action === "catch" && a.pose.actionTime > 0.35) || (a.pose.action === "jump" && a.pose.actionTime > 0.6)) {
+      if ((a.pose.action === "throw" && a.pose.actionTime > 0.5) || (a.pose.action === "catch" && a.pose.actionTime > 0.35) || (a.pose.action === "jump" && a.pose.actionTime > 0.6) || (a.pose.action === "stagger" && a.pose.actionTime > 0.8)) {
         a.pose.action = "idle";
       }
     }
@@ -401,6 +438,7 @@ export class HandballSim {
     if (this.mode.aiEnabled) updateAI(this, dt);
     this.updateBall(dt);
     if (live) this.enforceCarryRules(dt);
+    this.abilities.update(dt, realDt, live);
     this.updatePassPreview();
     this.publish(dt);
   }
@@ -413,7 +451,7 @@ export class HandballSim {
     h.yaw = playerRuntime.yaw;
     if (this.ball.holder === h && !h.dribbling && playerRuntime.grounded) h.carryDistance += moved;
     if (this.ball.holder === h) h.holdTime += dt;
-    playerRuntime.speedMultiplier = this.ball.holder === h ? 0.93 : 1;
+    playerRuntime.speedMultiplier = (this.ball.holder === h ? 0.93 : 1) * this.abilities.speedFactor(h);
   }
 
   // ------------------------------------------------------------------ human input
@@ -573,11 +611,13 @@ export class HandballSim {
     _look.y = 0;
     const facing = to.normalize().dot(_look.normalize());
     this.humanActionCooldown = 0.7;
-    if (dist > 1.7 || facing < 0.25) return;
-    const chance = (holder.role === "keeper" ? 0.15 : 0.42) * h.factors.agility;
+    if (dist > (this.abilities.is(h, "magnet") ? 2.6 : 1.7) || facing < 0.25) return;
+    let chance = (holder.role === "keeper" ? 0.15 : 0.42) * h.factors.agility * this.abilities.stealFactor(h);
+    if (this.abilities.stealImmune(holder)) chance = 0;
     if (Math.random() < chance) {
       holder.stats.turnovers++;
       h.stats.steals++;
+      this.abilities.reward(h, 0.2);
       this.giveBall(h);
       getMatch().toast({ kind: "streak", title: "Steal!", subtitle: `from ${holder.name}` });
       AudioManager.play("chime", 1, undefined, 2);
@@ -605,7 +645,7 @@ export class HandballSim {
       this.violation(h, "Goal area");
       return;
     }
-    if (r.carryRule !== "school" || !h.isHuman) return;
+    if (r.carryRule !== "school" || !h.isHuman || this.abilities.carryExempt(h)) return;
     if (h.dribbling) {
       h.carryDistance = 0;
       h.holdTime = 0;
@@ -709,7 +749,7 @@ export class HandballSim {
 
     // Magnus effect (spin curves the ball slightly).
     const w = body.angvel();
-    const m = this.mode.magnus;
+    const m = this.mode.magnus * (b.flight?.magnusBoost ?? 1);
     if (m > 0 && b.vel.lengthSq() > 4) {
       const f = _v2.set(w.y * v.z - w.z * v.y, w.z * v.x - w.x * v.z, w.x * v.y - w.y * v.x).multiplyScalar(m * dt);
       body.applyImpulse({ x: f.x, y: f.y, z: f.z }, true);
@@ -770,7 +810,7 @@ export class HandballSim {
       const top = a.pos.y + (a.isHuman ? playerRuntime.eyeHeight + 0.45 : 2.05 * s);
       if (b.pos.y > top || b.pos.y < a.pos.y + 0.05) continue;
       const d = Math.hypot(b.pos.x - a.pos.x, b.pos.z - a.pos.z);
-      const radius = a.isHuman ? 0.78 : 0.62;
+      const radius = (a.isHuman ? 0.78 : 0.62) * this.abilities.catchRadiusFactor(a);
       if (d > radius) continue;
       if (d < bestD) {
         bestD = d;
@@ -788,6 +828,7 @@ export class HandballSim {
       if (f?.receiver === a) p = Math.min(0.98, p + 0.12);
       else if (f && f.thrower && f.thrower.team !== a.team && f.kind !== "loose") p *= a.isHuman ? 0.85 : 0.55; // interception
       if (b.pos.y < 0.35 && speed < 5) p = 1;
+      if (this.abilities.catchCertain(a)) p = 1;
       if (Math.random() < p) this.onCatch(a);
       else a.catchCooldown = 0.35;
       return;
@@ -800,6 +841,8 @@ export class HandballSim {
     if (f && f.thrower && f !== null) {
       if (f.kind === "pass" && f.thrower.team === a.team && f.thrower !== a) {
         f.thrower.stats.passesCompleted++;
+        this.abilities.reward(f.thrower, 0.06);
+        this.abilities.reward(a, 0.03);
         if (f.thrower.isHuman) {
           this.passStreak++;
           this.human.stats.bestStreak = Math.max(this.human.stats.bestStreak, this.passStreak);
@@ -811,6 +854,7 @@ export class HandballSim {
       } else if (f.thrower.team !== a.team && f.kind !== "loose") {
         // Interception
         a.stats.steals++;
+        this.abilities.reward(a, 0.2);
         f.thrower.stats.turnovers++;
         if (f.thrower.isHuman) this.passStreak = 0;
         if (a.isHuman) {
@@ -853,6 +897,7 @@ export class HandballSim {
       let p = this.skill.keeperSave * clamp(1.25 - lateral / reach, 0.2, 1.1);
       if (speed > 15) p *= clamp(1 - (speed - 15) / 18, 0.45, 1);
       if (f.thrower?.isHuman) p *= 0.92;
+      p *= this.abilities.saveFactor(f);
       if (Math.random() < p) {
         k.stats.saves++;
         if (speed < 13 || lateral < reach * 0.45) {
@@ -903,6 +948,18 @@ export class HandballSim {
     const near = !this.ball.holder && h.pos.clone().setY(h.pos.y + 1).distanceTo(this.ball.pos) < 1.6;
     const holder = this.ball.holder;
     const canSteal = !!holder && holder.team !== h.team && holder.pos.distanceTo(h.pos) < 1.8;
+    const ab = h.ability;
+    if (ab) {
+      m.patch({
+        abilityName: ab.def.name,
+        abilityGlyph: ab.def.glyph,
+        abilityColor: ab.def.color,
+        abilityDescription: ab.def.tagline,
+        abilityCharge: Math.floor(ab.charge * 50) / 50,
+        abilityLeft: ab.active && ab.def.duration > 0 ? Math.ceil((ab.left / ab.def.duration) * 50) / 50 : 0,
+        abilityArmed: ab.armed,
+      });
+    }
     m.patch({
       charge: this.humanCharging ? this.humanCharge : 0,
       hasBall: holding,

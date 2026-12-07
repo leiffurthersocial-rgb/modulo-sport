@@ -14,6 +14,7 @@ const ACTION_LABELS: Record<BindableAction, string> = {
   jump: "Jump / block",
   interact: "Grab / steal / call ball",
   shoot: "Shoot (hold to charge)",
+  ability: "Character ability",
   pass: "Pass",
   dribble: "Dribble",
   pause: "Pause",

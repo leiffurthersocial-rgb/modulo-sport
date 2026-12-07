@@ -10,7 +10,7 @@ import type { Athlete, FlightInfo, TeamId } from "./handballTypes";
 import { aiShoot } from "./handballAI";
 import { rand, yawTowards } from "./handballMath";
 
-export type HandballModeId = "quick-match" | "free-play" | "penalty-shootout" | "training";
+export type HandballModeId = "quick-match" | "free-play" | "training";
 
 export interface ModeController {
   aiEnabled: boolean;
@@ -31,8 +31,6 @@ export function createModeController(sim: HandballSim): ModeController {
   switch (sim.cfg.modeId) {
     case "free-play":
       return new FreePlayMode(sim);
-    case "penalty-shootout":
-      return new ShootoutMode(sim);
     case "training":
       return new TrainingMode(sim);
     default:
@@ -42,6 +40,7 @@ export function createModeController(sim: HandballSim): ModeController {
 
 // ---------------------------------------------------------------------------- shared helpers
 function goalCelebration(sim: HandballSim, team: TeamId, scorer: Athlete | null, flight: FlightInfo | null) {
+  sim.abilities.reward(scorer, 0.3);
   const m = getMatch();
   const humanTeam = sim.human.team;
   const g = sim.targetGoal(team);
@@ -51,11 +50,21 @@ function goalCelebration(sim: HandballSim, team: TeamId, scorer: Athlete | null,
     const dist = Math.hypot(flight.origin.x - g.x, flight.origin.z);
     const b = sim.ball.pos;
     const topCorner = b.y > sim.cfg.rules.goal.height - 0.4 && Math.abs(b.z) > sim.geo.goalWidth / 2 - 0.4;
-    if (topCorner) tag = "Top corner";
+    const SPECIAL_TAGS: Record<string, string> = {
+      rocket: "Rocket Arm",
+      curve: "Banana Curve",
+      skyhook: "Sky Hook",
+      hot: "Hot Hand",
+      focus: "Focus",
+    };
+    if (flight.special && SPECIAL_TAGS[flight.special]) {
+      tag = SPECIAL_TAGS[flight.special];
+      spectacular = true;
+    } else if (topCorner) tag = "Top corner";
     else if (flight.speed > 18.5) tag = "Rocket";
     else if (dist > 9.5) tag = "From distance";
     else if (scorer.isHuman && !playerRuntime.grounded) tag = "Jump shot";
-    spectacular = topCorner || flight.speed > 18.5 || dist > 9.5;
+    spectacular = spectacular || topCorner || flight.speed > 18.5 || dist > 9.5;
   }
   if (scorer) {
     scorer.pose.action = "celebrate";
@@ -317,169 +326,6 @@ class FreePlayMode implements ModeController {
   checkOutOfBounds() {}
 }
 
-// ---------------------------------------------------------------------------- PENALTY SHOOTOUT
-class ShootoutMode implements ModeController {
-  aiEnabled = true;
-  fieldAI = false;
-  rulesEnforced = false;
-  allowBallCall = false;
-  magnus = 0.0007;
-  private round = 0;
-  private turn: "human" | "ai" = "human";
-  private results: [Array<boolean | null>, Array<boolean | null>] = [[], []];
-  private state: "setup" | "ready" | "shot" | "resolved" | "done" = "setup";
-  private timer = 0;
-  private shooter: Athlete | null = null;
-
-  constructor(private sim: HandballSim) {}
-
-  setupTeams() {
-    this.sim.addAI(0, 0, true);
-    this.sim.addAI(1, 1, true);
-    this.shooter = this.sim.athletes.find((a) => a.team === 1 && a.role === "field") ?? null;
-    this.publish();
-  }
-
-  private publish() {
-    getMatch().patch({
-      timed: false,
-      modeInfo: {
-        label: this.round < 5 ? `Round ${this.round + 1} / 5` : "Sudden death",
-        value: this.turn === "human" ? "Your throw" : "Opponent throws",
-        shootout: [this.results[0].slice(), this.results[1].slice()],
-      },
-    });
-  }
-
-  private setupTurn() {
-    const s = this.sim;
-    const g1 = s.goals[1];
-    const g0 = s.goals[0];
-    s.ball.flight = null;
-    if (this.turn === "human") {
-      const spot = new THREE.Vector3(g1.x - s.geo.penaltyDistance - 0.25, 0, 0);
-      s.placeAthlete(s.human, spot, -Math.PI / 2);
-      if (this.shooter) s.placeAthlete(this.shooter, new THREE.Vector3(0, 0, 6), Math.PI);
-      s.giveBall(s.human, false);
-    } else {
-      const spot = new THREE.Vector3(g0.x + s.geo.penaltyDistance + 0.25, 0, 0);
-      if (this.shooter) {
-        s.placeAthlete(this.shooter, spot, Math.PI / 2);
-        s.giveBall(this.shooter, false);
-      }
-      const watch = new THREE.Vector3(g0.x + s.geo.penaltyDistance + 3.5, 0, 3.2);
-      s.placeAthlete(s.human, watch, yawTowards(watch, new THREE.Vector3(g0.x, 0, 0)));
-    }
-    for (const k of s.athletes) {
-      if (k.role !== "keeper") continue;
-      const g = s.ownGoal(k.team);
-      s.placeAthlete(k, new THREE.Vector3(g.x - g.dir * 0.6, 0, 0), yawTowards(new THREE.Vector3(g.x, 0, 0), new THREE.Vector3(0, 0, 0)));
-    }
-    this.state = "ready";
-    this.timer = this.turn === "human" ? 10 : 1.8;
-    s.setPhase("live");
-    playerRuntime.frozen = true;
-    AudioManager.whistle("short");
-    this.publish();
-  }
-
-  update(dt: number) {
-    const s = this.sim;
-    playerRuntime.frozen = true;
-    if (this.state === "setup") {
-      this.setupTurn();
-      return;
-    }
-    if (this.state === "done") {
-      this.timer -= dt;
-      if (this.timer <= 0) {
-        this.state = "resolved";
-        const [a, b] = s.score;
-        finish(s, a > b ? "Shootout won" : "Shootout lost", [{ label: "Rounds", value: String(this.results[0].length) }], a > b);
-      }
-      return;
-    }
-    this.timer -= dt;
-    if (this.state === "ready") {
-      if (this.turn === "ai" && this.timer <= 0 && this.shooter && s.ball.holder === this.shooter) {
-        aiShoot(s, this.shooter, true);
-        this.state = "shot";
-        this.timer = 2.5;
-      } else if (this.turn === "human" && s.ball.holder !== s.human) {
-        this.state = "shot";
-        this.timer = 2.5;
-      } else if (this.turn === "human" && this.timer <= 0) {
-        getMatch().toast({ kind: "warning", title: "Time!", subtitle: "Throw within 10 seconds" });
-        this.record(false);
-      }
-    } else if (this.state === "shot" && this.timer <= 0) {
-      this.record(false);
-    } else if (this.state === "resolved" && this.timer <= 0) {
-      this.next();
-    }
-    if (s.phase === "goal") s.phaseTimer -= dt;
-  }
-
-  private record(goal: boolean) {
-    if (this.state !== "shot" && this.state !== "ready") return;
-    const team = this.turn === "human" ? 0 : 1;
-    this.results[team].push(goal);
-    if (!goal) {
-      AudioManager.play("impact", 0.3);
-      getMatch().toast({ kind: "info", title: this.turn === "human" ? "Missed" : "Stopped!", subtitle: this.turn === "human" ? "" : "Great save" });
-    }
-    this.state = "resolved";
-    this.timer = 1.6;
-    this.publish();
-  }
-
-  private next() {
-    const s = this.sim;
-    const [a, b] = [this.results[0].filter(Boolean).length, this.results[1].filter(Boolean).length];
-    const n0 = this.results[0].length;
-    const n1 = this.results[1].length;
-    if (this.turn === "human") {
-      this.turn = "ai";
-    } else {
-      this.turn = "human";
-      this.round++;
-    }
-    // Decided?
-    const remaining0 = Math.max(0, 5 - n0);
-    const remaining1 = Math.max(0, 5 - n1);
-    let decided = false;
-    if (n0 <= 5 && n1 <= 5 && (a > b + remaining1 || b > a + remaining0)) decided = true;
-    if (n0 >= 5 && n0 === n1 && a !== b) decided = true;
-    if (decided) {
-      AudioManager.whistle("final");
-      if (a > b) AudioManager.applause(1);
-      s.ball.holder = null;
-      this.state = "done";
-      this.timer = 2.2;
-      return;
-    }
-    this.setupTurn();
-  }
-
-  onGoal(team: TeamId, scorer: Athlete | null, flight: FlightInfo | null) {
-    const s = this.sim;
-    s.score[team]++;
-    if (scorer?.isHuman) scorer.stats.goals++;
-    goalCelebration(s, team, scorer, flight);
-    s.setPhase("goal", 1.5);
-    this.record(true);
-  }
-
-  onSave(keeper: Athlete) {
-    if (keeper.team === 0) getMatch().toast({ kind: "streak", title: "Saved!", subtitle: keeper.name });
-    this.record(false);
-  }
-
-  onFlightEnded() {}
-  checkOutOfBounds() {}
-}
-
-// ---------------------------------------------------------------------------- TRAINING
 export interface TrainingState {
   targets: THREE.Vector3[];
   lit: number;

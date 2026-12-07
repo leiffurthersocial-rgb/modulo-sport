@@ -6,6 +6,8 @@ import * as THREE from "three";
 import { Groups } from "@/game/core/physicsGroups";
 import type { BallSpec } from "../types";
 import type { HandballSim } from "./HandballSim";
+import { useFrame } from "@react-three/fiber";
+import { HANDBALL_ABILITIES, type FlightSpecial } from "./handballAbilities";
 
 /** Panel-pattern texture so spin is visible. */
 function ballTexture(colors: [string, string]) {
@@ -46,6 +48,8 @@ export function HandballBall({ sim, spec }: { sim: HandballSim; spec: BallSpec }
   }, [sim, texture]);
 
   return (
+    <>
+    <BallTrail sim={sim} radius={spec.radius} />
     <RigidBody
       ref={body}
       type="dynamic"
@@ -77,5 +81,88 @@ export function HandballBall({ sim, spec }: { sim: HandballSim; spec: BallSpec }
         <meshStandardMaterial map={texture} roughness={0.55} />
       </mesh>
     </RigidBody>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- ability trail
+const TRAIL = 22;
+const trailColor = (s: FlightSpecial) => (s === "hot" ? "#ffd23f" : HANDBALL_ABILITIES[s].color);
+
+/**
+ * Comet trail + glow behind ability throws (Rocket Arm, Banana Curve, …).
+ * One instanced draw call; positions are sampled from the simulation.
+ */
+function BallTrail({ sim, radius }: { sim: HandballSim; radius: number }) {
+  const mesh = useRef<THREE.InstancedMesh>(null);
+  const glow = useRef<THREE.Mesh>(null);
+  const points = useMemo(() => Array.from({ length: TRAIL }, () => new THREE.Vector3()), []);
+  const state = useRef({ head: 0, count: 0, color: new THREE.Color(), fade: 0, flightId: -1 });
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  const geo = useMemo(() => new THREE.SphereGeometry(1, 10, 8), []);
+  const mat = useMemo(
+    () => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+    [],
+  );
+  const glowMat = useMemo(
+    () => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0 }),
+    [],
+  );
+  useEffect(
+    () => () => {
+      geo.dispose();
+      mat.dispose();
+      glowMat.dispose();
+    },
+    [geo, mat, glowMat],
+  );
+
+  useFrame((_, dt) => {
+    const m = mesh.current;
+    if (!m) return;
+    const st = state.current;
+    const f = sim.ball.flight;
+    const active = !!f?.special && !sim.ball.holder;
+    if (active && f) {
+      if (st.flightId !== f.id) {
+        st.flightId = f.id;
+        st.count = 0;
+        st.color.set(trailColor(f.special!));
+        mat.color.copy(st.color);
+        glowMat.color.copy(st.color);
+      }
+      st.fade = 1;
+      points[st.head].copy(sim.ball.pos);
+      st.head = (st.head + 1) % TRAIL;
+      st.count = Math.min(TRAIL, st.count + 1);
+    } else {
+      st.fade = Math.max(0, st.fade - dt * 3);
+    }
+    if (glow.current) {
+      glow.current.position.copy(sim.ball.pos);
+      glow.current.visible = st.fade > 0.01 && active;
+      glowMat.opacity = 0.22 * st.fade;
+    }
+    mat.opacity = 0.75 * st.fade;
+    m.visible = st.fade > 0.01 && st.count > 1;
+    for (let i = 0; i < TRAIL; i++) {
+      if (i >= st.count) {
+        dummy.scale.setScalar(0);
+      } else {
+        const idx = (st.head - 1 - i + TRAIL * 2) % TRAIL;
+        dummy.position.copy(points[idx]);
+        dummy.scale.setScalar(radius * 0.95 * (1 - i / TRAIL));
+      }
+      dummy.updateMatrix();
+      m.setMatrixAt(i, dummy.matrix);
+    }
+    m.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <>
+      <instancedMesh ref={mesh} args={[geo, mat, TRAIL]} frustumCulled={false} visible={false} />
+      <mesh ref={glow} geometry={geo} material={glowMat} scale={radius * 1.7} visible={false} />
+    </>
   );
 }

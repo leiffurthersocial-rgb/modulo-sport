@@ -4,6 +4,7 @@ import { useApp } from "@/stores/appStore";
 import { CharacterRegistry } from "@/game/characters/CharacterRegistry";
 import type { CharacterAttributes } from "@/game/characters/characterTypes";
 import { Button, ScreenShell, click, cx } from "../ui/primitives";
+import { handballAbilityFor } from "@/game/sports/handball/handballAbilities";
 
 const ATTRS: Array<keyof CharacterAttributes> = ["speed", "shooting", "passing", "jumping", "stamina", "agility"];
 
@@ -38,18 +39,42 @@ export function CharacterSelect() {
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl font-display font-bold text-ink" style={{ background: ch.appearance.primaryColor }}>
                 {ch.jerseyNumber}
               </span>
-              <span className="hidden truncate text-sm font-semibold sm:block">{ch.name}</span>
+              <span className="hidden min-w-0 flex-col sm:flex">
+                <span className="truncate text-sm font-semibold">{ch.name}</span>
+                <span className="truncate text-[11px]" style={{ color: handballAbilityFor(ch.abilities, 0).color }}>
+                  {handballAbilityFor(ch.abilities, 0).name}
+                </span>
+              </span>
             </button>
           ))}
         </div>
-        <div className="glass w-full self-end rounded-3xl p-6 md:w-80">
+        <div className="glass scroll-thin max-h-full w-full self-end overflow-y-auto rounded-3xl p-5 md:w-80">
           <div className="flex items-center gap-3">
             <span className="h-3 w-3 rounded-full" style={{ background: c.appearance.primaryColor }} />
             <span className="font-display text-2xl font-bold">{c.name}</span>
             <span className="ml-auto font-display text-2xl text-mist">#{c.jerseyNumber}</span>
           </div>
           <p className="mt-2 text-sm text-chalk/70">{c.description}</p>
-          <div className="mt-4 space-y-2">
+          {(() => {
+            const ab = handballAbilityFor(c.abilities, 0);
+            return (
+              <div className="mt-3 rounded-2xl border p-3" style={{ borderColor: `${ab.color}66`, background: `${ab.color}14` }}>
+                <div className="flex items-center gap-2">
+                  <span className="grid h-8 w-8 place-items-center rounded-full font-display text-xs font-bold text-ink" style={{ background: ab.color }}>
+                    {ab.glyph}
+                  </span>
+                  <div>
+                    <div className="text-[10px] font-semibold uppercase tracking-widest text-mist">Handball ability</div>
+                    <div className="font-display text-base font-bold" style={{ color: ab.color }}>
+                      {ab.name}
+                    </div>
+                  </div>
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-chalk/75">{ab.description}</p>
+              </div>
+            );
+          })()}
+          <div className="mt-3 space-y-1.5">
             {ATTRS.map((a) => (
               <div key={a} className="flex items-center gap-3 text-xs">
                 <span className="w-16 capitalize text-mist">{a}</span>
@@ -60,7 +85,7 @@ export function CharacterSelect() {
               </div>
             ))}
           </div>
-          {c.placeholder && <div className="mt-4 rounded-xl bg-white/5 p-3 text-xs text-mist">Placeholder slot — name, look and attributes will be set from your real classmates.</div>}
+          {c.placeholder && <div className="mt-3 text-[11px] text-mist">Placeholder slot — name, look, attributes and ability will be set from your real classmates.</div>}
         </div>
       </div>
     </ScreenShell>

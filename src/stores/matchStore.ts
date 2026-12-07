@@ -49,8 +49,6 @@ export interface ModeInfo {
   label?: string;
   /** Secondary value, e.g. training points. */
   value?: string;
-  /** Shot history for penalty shootouts: per team list of results. */
-  shootout?: [Array<boolean | null>, Array<boolean | null>];
 }
 
 export interface MatchResult {
@@ -83,6 +81,16 @@ interface MatchState {
   nearBall: boolean;
   canSteal: boolean;
   streak: number;
+  /** Human's signature ability (HUD). */
+  abilityName: string;
+  abilityGlyph: string;
+  abilityColor: string;
+  abilityDescription: string;
+  /** 0 … 1 recharge. */
+  abilityCharge: number;
+  /** 0 … 1 remaining while active. */
+  abilityLeft: number;
+  abilityArmed: boolean;
   teamNames: [string, string];
   teamColors: [string, string];
   modeInfo: ModeInfo;
@@ -116,6 +124,13 @@ const initial = () => ({
   nearBall: false,
   canSteal: false,
   streak: 0,
+  abilityName: "",
+  abilityGlyph: "",
+  abilityColor: "#ffffff",
+  abilityDescription: "",
+  abilityCharge: 0,
+  abilityLeft: 0,
+  abilityArmed: false,
   teamNames: ["Lime", "Orange"] as [string, string],
   teamColors: ["#c6ff3d", "#ff7a2f"] as [string, string],
   modeInfo: {} as ModeInfo,

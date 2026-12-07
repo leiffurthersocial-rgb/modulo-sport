@@ -27,6 +27,15 @@ export interface PlayerRuntimeState {
   /** Distance moved on the ground since last reset (used for step counting). */
   odometer: number;
   airTime: number;
+  // ---- Ability hooks (written by sport systems, consumed by the controller)
+  /** Pending upward launch speed (m/s); applied once, then reset to 0. */
+  launch: number;
+  /** Gravity multiplier (floaty jumps). */
+  gravityScale: number;
+  /** Player moves in real time while the world is slowed (Focus). */
+  timeImmune: boolean;
+  /** Forced horizontal velocity: x/z = velocity, y = seconds remaining. */
+  dash: THREE.Vector3;
 }
 
 export const playerRuntime: PlayerRuntimeState = {
@@ -45,6 +54,10 @@ export const playerRuntime: PlayerRuntimeState = {
   teleport: () => {},
   odometer: 0,
   airTime: 0,
+  launch: 0,
+  gravityScale: 1,
+  timeImmune: false,
+  dash: new THREE.Vector3(),
 };
 
 const _fwd = new THREE.Vector3();

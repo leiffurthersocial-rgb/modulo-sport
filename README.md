@@ -41,10 +41,28 @@ Or from the terminal: `npx vercel` (preview) and `npx vercel --prod`.
 | Sprint | Shift | Sprint button |
 | Shoot (hold to charge, keep aiming) | Left click or F | Shoot button (drag to aim while holding) |
 | Pass / call for ball | Right click or Q (ring shows who receives) | Pass button |
+| Character ability | C | Ability button (glows when charged) |
 | Jump / jump shot | Space | Jump button |
 | Pause | Esc or P | Pause button |
 
 Key bindings and sensitivities can be changed in Settings.
+
+## Character abilities (handball)
+
+Every character has one signature ability (set per slot in `roster.ts` → `abilities.handball`). Abilities charge over time and faster with good plays (completed passes, steals, interceptions, goals). Only the player uses abilities for now (`AI_USES_ABILITIES` turns them on for AI players too).
+
+| Ability | Effect |
+| --- | --- |
+| Rocket Arm | Next shot ~45% faster with a fire trail; keepers rarely save it |
+| Banana Curve | Next shot or pass curls hard; strafe while throwing to choose the side |
+| Bulldozer | 4 s: faster, unstealable, no step limit, knocks defenders aside |
+| Blink | Instant 4–5 m dash; adjacent defenders stumble |
+| Sky Hook | Huge floaty jump with slow motion while holding the ball — fly over the 6 m line |
+| Magnet Hands | 6 s: loose balls and passes bend to you, catches never fail, steals almost always work |
+| Playmaker | 7 s: laser passes; the receiver gets a Hot Hand (deadly next shot) |
+| Focus | 4 s bullet time: the world slows to a third, you don't |
+
+Tuning lives in `src/game/sports/handball/handballAbilities.ts`.
 
 ## Project layout
 

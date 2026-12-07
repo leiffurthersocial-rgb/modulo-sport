@@ -17,6 +17,7 @@ export type GameAction =
   | "pass"
   | "dribble"
   | "interact"
+  | "ability"
   | "pause";
 
 type Listener = () => void;
@@ -26,6 +27,7 @@ const KEY_ACTIONS: Partial<Record<BindableAction, GameAction>> = {
   jump: "jump",
   interact: "interact",
   shoot: "primary",
+  ability: "ability",
   pass: "pass",
   dribble: "dribble",
   pause: "pause",
