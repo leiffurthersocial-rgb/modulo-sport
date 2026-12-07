@@ -65,7 +65,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cameraSensitivity: 1,
   touchSensitivity: 1,
   invertY: false,
-  fov: 75,
+  fov: 90,
   quality: "medium",
   shadows: "low",
   masterVolume: 0.85,
@@ -108,7 +108,13 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: "modulo-sport.settings.v1",
-      version: 1,
+      version: 2,
+      // v2: wider default field of view (75° → 90°); custom values are kept.
+      migrate: (persisted, version) => {
+        const p = (persisted ?? {}) as Partial<Settings>;
+        if (version < 2 && (p.fov === undefined || p.fov === 75)) p.fov = 90;
+        return p as Settings;
+      },
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Settings>;
         return { ...current, ...p, bindings: { ...DEFAULT_BINDINGS, ...(p.bindings ?? {}) } };

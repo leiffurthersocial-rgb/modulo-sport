@@ -44,7 +44,7 @@ export function GameCanvas() {
       shadows={shadows > 0 ? { type: THREE.PCFShadowMap } : false}
       dpr={profile.dpr}
       gl={{ antialias: profile.antialias, powerPreference: "high-performance", stencil: false }}
-      camera={{ fov: 70, near: 0.05, far: 120, position: [0, 3, 10] }}
+      camera={{ fov: 90, near: 0.05, far: 120, position: [0, 3, 10] }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.outputColorSpace = THREE.SRGBColorSpace;

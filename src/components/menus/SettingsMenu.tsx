@@ -71,7 +71,7 @@ export function SettingsMenu({ overlay }: { overlay?: boolean }) {
               <Slider label="Mouse sensitivity" value={s.mouseSensitivity} min={0.1} max={3} onChange={(v) => s.set("mouseSensitivity", v)} format={(v) => v.toFixed(2)} />
               <Slider label="Touch sensitivity" value={s.touchSensitivity} min={0.3} max={3} onChange={(v) => s.set("touchSensitivity", v)} format={(v) => v.toFixed(2)} />
               <Slider label="Camera sensitivity" value={s.cameraSensitivity} min={0.5} max={2} onChange={(v) => s.set("cameraSensitivity", v)} format={(v) => v.toFixed(2)} />
-              <Slider label="Field of view" value={s.fov} min={60} max={100} step={1} onChange={(v) => s.set("fov", v)} format={(v) => `${v}°`} />
+              <Slider label="Field of view" value={s.fov} min={60} max={120} step={1} onChange={(v) => s.set("fov", v)} format={(v) => `${v}°`} />
               <Toggle label="Invert Y axis" value={s.invertY} onChange={(v) => s.set("invertY", v)} />
               <SectionTitle>Keyboard</SectionTitle>
               <div className="grid gap-1 sm:grid-cols-2">
