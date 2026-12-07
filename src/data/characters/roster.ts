@@ -107,6 +107,8 @@ interface Student {
   secondaryColor: string;
   handball: string;
   volleyball: string;
+  /** Shown on the character card. */
+  description?: string;
   /** Placeholder look until the real description is in. */
   look: Look;
 }
@@ -126,11 +128,6 @@ const STUDENTS: Student[] = [
 
 const CLASS_PULL_UPS = median(STUDENTS.flatMap((s) => (s.tests?.pullUps != null ? [s.tests.pullUps] : [])));
 
-function describe(t: FitnessTests | null) {
-  if (!t) return "Fitness test results to be added.";
-  return `${t.heightCm} cm · Cooper ${t.cooperM} m · broad jump ${t.broadJumpCm} cm · ${t.pullUps ?? "–"} pull-ups`;
-}
-
 export const roster: CharacterDefinition[] = STUDENTS.map((st, i) => {
   const derived = st.tests ? fromTests(st.tests, CLASS_PULL_UPS) : { attributes: { ...NEUTRAL }, build: "regular" as const };
   const l = st.look;
@@ -139,7 +136,7 @@ export const roster: CharacterDefinition[] = STUDENTS.map((st, i) => {
     name: st.name,
     tag: st.name.slice(0, 2).toUpperCase(),
     jerseyNumber: i + 1,
-    description: describe(st.tests),
+    description: st.description ?? "Description to be added.",
     appearance: {
       primaryColor: st.primaryColor,
       secondaryColor: st.secondaryColor,
