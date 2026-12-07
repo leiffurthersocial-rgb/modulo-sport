@@ -81,6 +81,8 @@ export class HandballSim {
   private lastCountdownSecond = -1;
   /** A teammate was asked to pass to the human. */
   callForPassUntil = 0;
+  /** Sim time the human last had the ball; teammates feed them more the longer it's been. */
+  humanLastBall = 0;
 
   constructor(cfg: SimConfig) {
     this.cfg = cfg;
@@ -261,6 +263,7 @@ export class HandballSim {
     b.lastTouch = a;
     b.flight = null;
     b.slowTime = 0;
+    if (a.isHuman) this.humanLastBall = this.time;
     a.holdTime = 0;
     a.carryDistance = 0;
     a.dribbling = false;
@@ -476,7 +479,7 @@ export class HandballSim {
       }
     }
     if (InputManager.wasPressed("pass") && b.holder && b.holder.team === h.team && !b.holder.isHuman) {
-      this.callForPassUntil = this.time + 1.5;
+      this.callForPassUntil = this.time + 2.5;
     }
     if (InputManager.wasPressed("jump")) {
       h.pose.action = "jump";

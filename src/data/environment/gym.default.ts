@@ -3,16 +3,16 @@ import type { GymConfig } from "@/game/environment/gymTypes";
 /**
  * GREYBOX placeholder school sports hall.
  *
- * Dimensions follow a typical single school hall (≈ 28 × 16 m, 7 m clear
- * height). These are NOT the final values — replace them once the real gym
+ * Dimensions follow a large school hall (≈ 36 × 20 m, 8 m clear height),
+ * big enough for a 34 × 18 m handball court with full 6 m goal areas. These are NOT the final values — replace them once the real gym
  * has been measured / photographed. Every visual and collision element of
  * the hall is generated from this object.
  */
 export const defaultGym: GymConfig = {
-  id: "greybox-hall-v1",
+  id: "greybox-hall-v2",
   name: "Greybox Hall",
   description: "Configurable placeholder sports hall. To be matched to the real gym from photographs.",
-  dimensions: { length: 28, width: 16, height: 7, wallThickness: 0.35 },
+  dimensions: { length: 36, width: 20, height: 8, wallThickness: 0.35 },
   walls: { lowerBandHeight: 2.0, skirtingHeight: 0.1 },
   padding: {
     enabled: true,
@@ -23,60 +23,50 @@ export const defaultGym: GymConfig = {
     gap: 0.02,
   },
   ceiling: {
-    beamCount: 7,
+    beamCount: 9,
     beamDepth: 0.7,
     beamWidth: 0.25,
-    lights: { rows: 3, cols: 6, size: [1.4, 0.5], inset: [3, 3] },
+    lights: { rows: 4, cols: 8, size: [1.4, 0.5], inset: [3.2, 2.6] },
   },
   windows: [
     // High frosted window band along the north wall.
-    ...[-10.5, -6.3, -2.1, 2.1, 6.3, 10.5].map((offset) => ({
+    ...[-14, -10, -6, -2, 2, 6, 10, 14].map((offset) => ({
       wall: "north" as const,
       offset,
       width: 3.4,
-      height: 1.9,
-      sillHeight: 4.3,
+      height: 2.1,
+      sillHeight: 5.1,
       frosted: true,
       divisions: 3,
     })),
     // Smaller high windows on the south wall above the changing room doors.
-    ...[-8, 8].map((offset) => ({
+    ...[-10.5, 10.5].map((offset) => ({
       wall: "south" as const,
       offset,
       width: 4,
-      height: 1.2,
-      sillHeight: 5.0,
+      height: 1.3,
+      sillHeight: 5.9,
       frosted: true,
       divisions: 4,
     })),
   ],
   doors: [
-    { id: "changing-a", wall: "south", offset: -10.5, width: 1.1, height: 2.2, kind: "single", label: "Changing Room A", exitSign: true },
-    { id: "changing-b", wall: "south", offset: 10.5, width: 1.1, height: 2.2, kind: "single", label: "Changing Room B", exitSign: true },
-    { id: "storage-1", wall: "south", offset: -3.2, width: 4.0, height: 2.8, kind: "storage", label: "Equipment Storage" },
-    { id: "storage-2", wall: "south", offset: 3.2, width: 4.0, height: 2.8, kind: "storage", label: "Equipment Storage" },
-    { id: "exit-west", wall: "west", offset: 5.6, width: 1.8, height: 2.3, kind: "double", label: "Emergency Exit", exitSign: true },
+    { id: "changing-a", wall: "south", offset: -13.5, width: 1.1, height: 2.2, kind: "single", label: "Changing Room A", exitSign: true },
+    { id: "changing-b", wall: "south", offset: 13.5, width: 1.1, height: 2.2, kind: "single", label: "Changing Room B", exitSign: true },
+    { id: "storage-1", wall: "south", offset: -4.2, width: 4.0, height: 2.8, kind: "storage", label: "Equipment Storage" },
+    { id: "storage-2", wall: "south", offset: 4.2, width: 4.0, height: 2.8, kind: "storage", label: "Equipment Storage" },
+    { id: "exit-west", wall: "west", offset: 6.8, width: 1.8, height: 2.3, kind: "double", label: "Emergency Exit", exitSign: true },
   ],
-  benches: [
-    { position: [-8.5, 0, 7.55], rotation: 0, length: 4 },
-    { position: [8.5, 0, 7.55], rotation: 0, length: 4 },
-    { position: [-11.5, 0, -7.55], rotation: 0, length: 4 },
-    { position: [11.5, 0, -7.55], rotation: 0, length: 4 },
-  ],
-  wallBars: [{ wall: "north", offset: 0, units: 8, unitWidth: 0.9, height: 2.6, rungSpacing: 0.14 }],
+  // Sidelines are kept clear for play; add benches here if the real hall has them.
+  benches: [],
+  wallBars: [{ wall: "north", offset: 0, units: 10, unitWidth: 0.9, height: 2.6, rungSpacing: 0.14 }],
   hoops: [
     { wall: "west", offset: 0, rimHeight: 3.05, projection: 1.2 },
     { wall: "east", offset: 0, rimHeight: 3.05, projection: 1.2 },
   ],
   props: [
-    { kind: "scoreboard", position: [13.92, 5.25, 0], rotation: -Math.PI / 2 },
-    { kind: "clock", position: [-13.95, 5.3, 0], rotation: Math.PI / 2 },
-    { kind: "matStack", position: [12.4, 0, 6.6], rotation: 0.05 },
-    { kind: "vaultBox", position: [-0.3, 0, 7.25], rotation: Math.PI / 2 },
-    { kind: "ballCart", position: [-12.6, 0, 6.9], rotation: 0.3 },
-    { kind: "cones", position: [12.9, 0, -6.6] },
-    { kind: "rings", position: [-5, 6.2, 0] },
-    { kind: "rings", position: [5, 6.2, 0] },
+    { kind: "scoreboard", position: [17.92, 5.9, 0], rotation: -Math.PI / 2 },
+    { kind: "clock", position: [-17.95, 5.95, 0], rotation: Math.PI / 2 },
   ],
   materials: {
     floor: {
@@ -125,10 +115,10 @@ export const defaultGym: GymConfig = {
     exposure: 1.0,
     hemisphere: { sky: "#f4f6f8", ground: "#a07c55", intensity: 0.65 },
     ambient: { color: "#ffffff", intensity: 0.12 },
-    key: { color: "#fff8ee", intensity: 1.6, position: [6, 14, 4] },
-    fill: { color: "#dfeaff", intensity: 0.45, position: [-4, 6, -14] },
+    key: { color: "#fff8ee", intensity: 1.6, position: [8, 18, 5] },
+    fill: { color: "#dfeaff", intensity: 0.45, position: [-5, 7, -18] },
     environmentIntensity: 0.55,
-    fog: { color: "#d9dcde", near: 30, far: 70 },
+    fog: { color: "#d9dcde", near: 38, far: 90 },
   },
   markings: [
     { sportId: "handball", color: "#f4f4ef", order: 3, lineWidth: 0.05, visible: true },

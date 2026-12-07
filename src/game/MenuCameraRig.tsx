@@ -12,12 +12,12 @@ import { defaultGym } from "@/data/environment/gym.default";
  * Each menu screen has its own framing; the camera eases between them.
  */
 const SHOTS: Record<string, { pos: [number, number, number]; look: [number, number, number]; orbit: number }> = {
-  menu: { pos: [9, 3.2, 6.5], look: [-2, 1.4, -1], orbit: 1 },
-  play: { pos: [-6, 2.2, 5], look: [-12, 1.0, 0], orbit: 0.4 },
-  sports: { pos: [0, 9.5, 10], look: [0, 0, 0], orbit: 0.3 },
+  menu: { pos: [12, 3.6, 8], look: [-3, 1.4, -1], orbit: 1 },
+  play: { pos: [-8, 2.2, 6], look: [-15.5, 1.0, 0], orbit: 0.4 },
+  sports: { pos: [0, 12, 12.5], look: [0, 0, 0], orbit: 0.3 },
   characters: { pos: [0, 1.55, 3.2], look: [0, 1.05, 0], orbit: 0 },
-  settings: { pos: [10, 4.5, -5], look: [0, 2, 2], orbit: 0.6 },
-  credits: { pos: [-10, 5.5, -5], look: [2, 3, 3], orbit: 0.6 },
+  settings: { pos: [13, 5, -6], look: [0, 2, 2], orbit: 0.6 },
+  credits: { pos: [-13, 6, -6], look: [2, 3, 3], orbit: 0.6 },
 };
 
 export function MenuCameraRig() {

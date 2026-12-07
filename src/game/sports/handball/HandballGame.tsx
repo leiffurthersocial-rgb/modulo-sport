@@ -14,6 +14,8 @@ import { handballSport } from ".";
 import { HandballSim } from "./HandballSim";
 import { rulesForPreset } from "./handballRules";
 import type { HandballModeId, TrainingState } from "./handballModes";
+import { playerRuntime } from "@/game/player/playerRuntime";
+import { GoalAreaZone } from "./GoalAreaZone";
 import { HandballGoal } from "./HandballGoal";
 import { HandballBall } from "./HandballBall";
 import { AthleteView } from "./AthleteView";
@@ -44,6 +46,19 @@ export function HandballGame() {
   const human = CharacterRegistry.get(sim.human.character.id);
   const factors = useMemo(() => attributeFactors(human.attributes), [human]);
 
+  // `?debug` in the URL exposes the simulation for automated tests / tinkering.
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("debug")) return;
+    const w = window as unknown as Record<string, unknown>;
+    w.__sim = sim;
+    w.__player = playerRuntime;
+    w.__THREE = THREE;
+    return () => {
+      delete w.__sim;
+      delete w.__player;
+    };
+  }, [sim]);
+
   useEffect(() => {
     CameraEffects.clear();
     AudioManager.setMusic(false);
@@ -71,6 +86,9 @@ export function HandballGame() {
       <PlayerController spawn={[-3, 0, 0]} spawnYaw={-Math.PI / 2} bodyHeight={human.appearance.height} factors={factors} />
       {sim.goals.map((g) => (
         <HandballGoal key={g.team} goal={g} spec={sim.cfg.rules.goal} sim={sim} />
+      ))}
+      {sim.goals.map((g) => (
+        <GoalAreaZone key={`zone-${g.team}`} goal={g} sim={sim} />
       ))}
       <HandballBall sim={sim} spec={handballSport.ball} />
       {others.map((a) => (

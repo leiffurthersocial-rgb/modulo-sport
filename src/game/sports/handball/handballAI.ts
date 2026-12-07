@@ -117,25 +117,34 @@ function attackWithBall(sim: HandballSim, a: Athlete, dt: number, decide: boolea
   const distGoal = Math.hypot(g.x - a.pos.x, a.pos.z);
   const range = sim.cfg.difficulty === "hard" ? 10.5 : sim.cfg.difficulty === "easy" ? 8.5 : 9.5;
 
+  const humanMate = sim.human.team === a.team && sim.human.role !== "keeper" ? sim.human : null;
+  // A human teammate asked for the ball: react quickly, not on the next decision tick.
+  if (humanMate && sim.callForPassUntil > sim.time && a.holdTime > 0.2 && laneOpen(sim, a, humanMate, 0.55)) {
+    sim.callForPassUntil = 0;
+    sim.passTo(a, humanMate, sim.skill.passError * 0.5);
+    return;
+  }
   if (decide || a.holdTime > 3.2) {
-    // A human teammate asked for the ball.
-    if (sim.callForPassUntil > sim.time && sim.human.team === a.team && laneOpen(sim, a, sim.human)) {
-      sim.callForPassUntil = 0;
-      sim.passTo(a, sim.human, sim.skill.passError * 0.5);
-      return;
-    }
+    const feedHuman = humanMate ? humanAppeal(sim, a, humanMate) : 0;
     if (distGoal < range && a.holdTime > 0.35) {
       let p = 0.3 + ((range - distGoal) / range) * 0.6 + a.holdTime * 0.08;
       if (shotBlocked(sim, a, g)) p *= 0.45;
+      // Share the ball: an open human teammate makes AI mates shoot less.
+      p *= 1 - Math.min(0.6, feedHuman * 0.35);
       if (a.holdTime > 3.2 || Math.random() < p) {
         aiShoot(sim, a, false);
         return;
       }
     }
+    // Feed the human early when they're open and have been waiting.
+    if (humanMate && feedHuman > 0.9 && a.holdTime > 0.45 && Math.random() < Math.min(0.85, feedHuman * 0.5)) {
+      sim.passTo(a, humanMate, sim.skill.passError * 0.7);
+      return;
+    }
     if (a.holdTime > rand(0.8, 2.2) || a.holdTime > 3.2) {
       const mate = bestPassTarget(sim, a);
       if (mate) {
-        sim.passTo(a, mate, sim.skill.passError);
+        sim.passTo(a, mate, mate.isHuman ? sim.skill.passError * 0.7 : sim.skill.passError);
         mate.ai.state = "receive";
         return;
       }
@@ -226,10 +235,10 @@ function bestPassTarget(sim: HandballSim, a: Athlete): Athlete | null {
   for (const m of sim.teammates(a)) {
     if (m.role === "keeper") continue;
     const d = m.pos.distanceTo(a.pos);
-    if (d < 2 || d > 14) continue;
+    if (d < 2 || d > (m.isHuman ? 18 : 14)) continue;
     const open = Math.min(4, nearestOpponentDistance(sim, m));
     const progress = (m.pos.x - a.pos.x) * dir;
-    let score = open * 0.8 + progress * 0.25 - d * 0.05 + (m.isHuman ? 0.6 : 0);
+    let score = open * 0.8 + progress * 0.25 - d * 0.05 + (m.isHuman ? 1.4 + humanAppeal(sim, a, m) : 0);
     if (!laneOpen(sim, a, m)) score -= 2;
     if (score > bestScore) {
       bestScore = score;
@@ -239,7 +248,20 @@ function bestPassTarget(sim: HandballSim, a: Athlete): Athlete | null {
   return best;
 }
 
-function laneOpen(sim: HandballSim, from: Athlete, to: Athlete) {
+/**
+ * How much an AI teammate "wants" to feed the human (0 … ~2.5): grows with
+ * time since the human last touched the ball and how open they are.
+ */
+function humanAppeal(sim: HandballSim, from: Athlete, human: Athlete) {
+  const d = human.pos.distanceTo(from.pos);
+  if (d < 2 || d > 18) return 0;
+  const waiting = Math.min(1.5, (sim.time - sim.humanLastBall) / 6);
+  const open = Math.min(1, nearestOpponentDistance(sim, human) / 3);
+  const lane = laneOpen(sim, from, human) ? 1 : 0.25;
+  return (0.5 + waiting) * open * lane;
+}
+
+function laneOpen(sim: HandballSim, from: Athlete, to: Athlete, clearance = 0.8) {
   _a.copy(to.pos).sub(from.pos).setY(0);
   const len = _a.length();
   _a.normalize();
@@ -248,7 +270,7 @@ function laneOpen(sim: HandballSim, from: Athlete, to: Athlete) {
     const t = _b.dot(_a);
     if (t < 0.5 || t > len - 0.5) continue;
     const perp = _c.copy(_a).multiplyScalar(t).sub(_b).length();
-    if (perp < 0.8) return false;
+    if (perp < clearance) return false;
   }
   return true;
 }

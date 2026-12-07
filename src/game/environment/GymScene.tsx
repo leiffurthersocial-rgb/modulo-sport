@@ -117,7 +117,7 @@ function GymLighting({
       cam.top = ext;
       cam.bottom = -ext;
       cam.near = 1;
-      cam.far = 40;
+      cam.far = 70;
       cam.updateProjectionMatrix();
       key.shadow.bias = -0.0004;
       key.shadow.normalBias = 0.03;
