@@ -193,8 +193,8 @@ async function buildBody(key, baseFile, bodyNode, hairs, maskOpts) {
 }
 
 async function buildAnims() {
-  const keep1 = ['Idle_Loop','Walk_Loop','Jog_Fwd_Loop','Sprint_Loop','Spell_Simple_Shoot','Pistol_Aim_Neutral','Pistol_Aim_Up','Pistol_Aim_Down','Jump_Start','Jump_Loop','Jump_Land','Dance_Loop','Sword_Idle','Hit_Chest','Roll','Crouch_Idle_Loop','Punch_Jab','Interact'];
-  const keep2 = ['OverhandThrow','Hit_Knockback','Idle_FoldArms_Loop','Yes','NinjaJump_Start','NinjaJump_Idle_Loop','NinjaJump_Land','Slide_Start','Slide_Loop','Slide_Exit','LayToIdle','Shield_Dash','Idle_No_Loop','Melee_Hook','Sword_Block'];
+  const keep1 = ['Idle_Loop','Walk_Loop','Jog_Fwd_Loop','Sprint_Loop','Spell_Simple_Shoot','Pistol_Aim_Neutral','Pistol_Aim_Up','Pistol_Aim_Down','Jump_Start','Jump_Loop','Jump_Land','Dance_Loop','Sword_Idle','Hit_Chest','Roll','Crouch_Idle_Loop','Punch_Jab','Punch_Cross','Hit_Head','Death01','Interact'];
+  const keep2 = ['OverhandThrow','Hit_Knockback','Idle_FoldArms_Loop','Yes','NinjaJump_Start','NinjaJump_Idle_Loop','NinjaJump_Land','Slide_Start','Slide_Loop','Slide_Exit','LayToIdle','Shield_Dash','Idle_No_Loop','Melee_Hook','Sword_Block','Idle_Shield_Loop'];
   const doc = await io.read(path.join(SRC, 'quaternius-ual/UAL1_Standard.glb'));
   const src2 = await io.read(path.join(SRC, 'quaternius-ual2/UAL2_Standard.glb'));
   const root = doc.getRoot(); const buf = root.listBuffers()[0];

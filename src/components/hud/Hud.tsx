@@ -14,7 +14,9 @@ const fmt = (t: number) => {
 export function Hud({ touch }: { touch: boolean }) {
   return (
     <div className="pointer-events-none absolute inset-0 select-none">
+      <HurtFlash />
       <Scoreboard />
+      <FightBars />
       <Countdown />
       <Toasts />
       <Crosshair />
@@ -62,6 +64,62 @@ function Scoreboard() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Fighting: both health bars under the scoreboard, draining from the middle out. */
+function FightBars() {
+  const fight = useMatch((s) => s.fight);
+  if (!fight) return null;
+  return (
+    <div className="absolute left-1/2 top-[calc(max(1rem,env(safe-area-inset-top))+6.4rem)] flex w-[min(44rem,82vw)] -translate-x-1/2 flex-col items-center gap-1.5">
+      <div className="grid w-full grid-cols-2 gap-3">
+        {[0, 1].map((i) => {
+          const hp = fight.hp[i];
+          const low = hp <= 25;
+          return (
+            <div key={i} className={cx("flex flex-col gap-1", i === 0 ? "items-end" : "items-start")}>
+              <div className={cx("flex w-full items-center gap-2 font-display text-sm font-semibold", i === 0 ? "flex-row-reverse" : "")}>
+                <span className="text-chalk drop-shadow">{i === 0 ? "You" : fight.names[1]}</span>
+                <span className={cx("tabular text-xs", low ? "text-away" : "text-mist")}>{hp}</span>
+              </div>
+              <div className="glass h-3.5 w-full overflow-hidden rounded-full p-0.5">
+                <div
+                  className={cx("h-full rounded-full transition-[width] duration-200 ease-out", i === 0 ? "ml-auto" : "")}
+                  style={{ width: `${Math.max(0, hp)}%`, background: low ? "#ff4f4f" : fight.colors[i], boxShadow: `0 0 12px ${low ? "#ff4f4f" : fight.colors[i]}88` }}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <AnimatePresence>
+        {fight.callout && (
+          <motion.div key={fight.callout} initial={{ scale: 1.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="font-display text-lg font-bold text-chalk drop-shadow-lg">
+            {fight.callout}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/** Red edge flash when the human takes a hit. */
+function HurtFlash() {
+  const hurt = useMatch((s) => s.fight?.hurt ?? 0);
+  return (
+    <AnimatePresence>
+      {hurt > 0 && (
+        <motion.div
+          key={hurt}
+          initial={{ opacity: 0.85 }}
+          animate={{ opacity: 0 }}
+          transition={{ duration: 0.45 }}
+          className="absolute inset-0"
+          style={{ background: "radial-gradient(ellipse at center, transparent 45%, rgba(220,30,30,0.55) 100%)" }}
+        />
+      )}
+    </AnimatePresence>
   );
 }
 

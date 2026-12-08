@@ -30,7 +30,7 @@ export function TouchControls() {
           ) : (
             <ActionButton action="interact" size="md" label="Grab" />
           )}
-          <ActionButton action="jump" size="sm" label="Jump" />
+          <ActionButton action="jump" size="sm" label={labels?.jump ?? "Jump"} />
         </div>
         <ActionButton action="primary" size="lg" label={labels ? labels.primary : hasBall ? "Shoot" : "Steal"} accent charge={charge} />
       </div>

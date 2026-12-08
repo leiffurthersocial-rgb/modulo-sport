@@ -20,7 +20,13 @@ export type HandPose =
   | "spike"
   | "block" // both hands high
   | "toss" // left hand holds the ball for a serve
-  | "celebrate";
+  | "celebrate"
+  | "guard" // boxing: fists up
+  | "cover" // boxing: blocking, forearms in front of the face
+  | "jab" // lead (left) straight
+  | "cross" // rear (right) straight
+  | "hook" // rear hook across
+  | "hurt"; // knocked back
 
 export const fpHands = {
   base: "low" as HandPose,

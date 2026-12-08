@@ -19,6 +19,12 @@ const ATHLETE_CLIPS: CharacterModelSpec["animations"] = {
   set: "Pistol_Aim_Up",
   bump: "Pistol_Aim_Down",
   block: "Pistol_Aim_Up",
+  jab: "Punch_Jab",
+  cross: "Punch_Cross",
+  hook: "Melee_Hook",
+  guard: "Idle_Shield_Loop",
+  hit: "Hit_Head",
+  ko: "Death01",
 };
 
 /**
@@ -46,7 +52,7 @@ export const ATHLETE: CharacterModelSpec = {
   sprintClipSpeed: 8.25,
   animations: ATHLETE_CLIPS,
   // Skip the wind-up so the arm whips through when the ball actually leaves.
-  clipStart: { throw: 0.18, spike: 0.18 },
+  clipStart: { throw: 0.18, spike: 0.18, jab: 0.12, cross: 0.2 },
 };
 
 type Look = { hair: string[]; hairColor: string; skin: string; eyeColor: string; shoeColor: string; glasses?: boolean; bulk?: number };

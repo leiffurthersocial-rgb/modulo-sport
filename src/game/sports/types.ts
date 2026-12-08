@@ -10,7 +10,7 @@
  * player roles: each sport describes its own.
  */
 
-export type SportId = "handball" | "volleyball" | "basketball" | "football";
+export type SportId = "handball" | "volleyball" | "basketball" | "football" | "boxing";
 
 export type SportStatus = "playable" | "coming-soon";
 

@@ -15,7 +15,7 @@ import type { CharacterAnimationMap, CharacterDefinition } from "./characterType
  * character's configured colours; with `model.url` it loads the GLB and maps
  * its animation clips. Both are driven by the same `AvatarPose` object.
  */
-export type AvatarAction = "idle" | "run" | "throw" | "catch" | "celebrate" | "keeper" | "jump" | "stagger" | "spike" | "set" | "bump" | "block";
+export type AvatarAction = "idle" | "run" | "throw" | "catch" | "celebrate" | "keeper" | "jump" | "stagger" | "spike" | "set" | "bump" | "block" | "jab" | "cross" | "hook" | "guard" | "hit" | "ko";
 
 export interface AvatarPose {
   speed: number; // m/s
@@ -110,7 +110,7 @@ function Mannequin({ character, pose, bib, castShadow = true }: AvatarProps) {
     let elbowL = 0.3 + run * 0.9;
     let elbowR = 0.3 + run * 0.9;
     const t = p.actionTime;
-    const action = p.action === "spike" ? "throw" : p.action === "bump" ? "catch" : p.action === "set" || p.action === "block" ? "jump" : p.action;
+    const action = p.action === "spike" || p.action === "jab" || p.action === "cross" || p.action === "hook" ? "throw" : p.action === "bump" || p.action === "guard" ? "catch" : p.action === "set" || p.action === "block" ? "jump" : p.action === "hit" || p.action === "ko" ? "stagger" : p.action;
     switch (action) {
       case "throw": {
         const k = t < 0.18 ? t / 0.18 : Math.max(0, 1 - (t - 0.18) / 0.3);
@@ -218,8 +218,8 @@ function Mannequin({ character, pose, bib, castShadow = true }: AvatarProps) {
 }
 
 // ---------------------------------------------------------------- GLB support
-const ONE_SHOT = new Set<AvatarAction>(["throw", "catch", "jump", "stagger", "spike", "set", "bump", "block"]);
-const FALLBACK: Partial<Record<AvatarAction, keyof CharacterAnimationMap>> = { spike: "throw", set: "catch", bump: "catch", block: "jump" };
+const ONE_SHOT = new Set<AvatarAction>(["throw", "catch", "jump", "stagger", "spike", "set", "bump", "block", "jab", "cross", "hook", "hit", "ko"]);
+const FALLBACK: Partial<Record<AvatarAction, keyof CharacterAnimationMap>> = { spike: "throw", set: "catch", bump: "catch", block: "jump", jab: "throw", cross: "throw", hook: "throw", guard: "catch", hit: "stagger", ko: "stagger" };
 
 /** Clips of a shared animation GLB, with hips translation rescaled to the body (cached per body). */
 const clipCache = new Map<string, THREE.AnimationClip[]>();

@@ -32,6 +32,15 @@ export interface CharacterAnimationMap {
   bump?: string;
   /** Volleyball: block at the net. Falls back to `jump`. */
   block?: string;
+  /** Boxing: lead-hand jab, rear cross, power hook. */
+  jab?: string;
+  cross?: string;
+  hook?: string;
+  /** Boxing: high guard (looping). */
+  guard?: string;
+  /** Boxing: hit reaction and knockdown. */
+  hit?: string;
+  ko?: string;
 }
 
 export interface CharacterModelSpec {
