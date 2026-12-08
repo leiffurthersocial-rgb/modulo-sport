@@ -1,5 +1,6 @@
 "use client";
 
+import { useHumanFactors } from "@/game/characters/useHumanFactors";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { CapsuleCollider, CuboidCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
@@ -17,7 +18,7 @@ import { PlayerController } from "@/game/player/PlayerController";
 import { playerRuntime } from "@/game/player/playerRuntime";
 import { fpHands, handsReset } from "@/game/player/fpHands";
 import { skinColorOf } from "@/game/characters/skin";
-import { CharacterRegistry, attributeFactors } from "@/game/characters/CharacterRegistry";
+import { CharacterRegistry } from "@/game/characters/CharacterRegistry";
 import { CharacterAvatar, type AvatarPose } from "@/game/characters/CharacterAvatar";
 import { DebugRegistry, type DebugCommand } from "@/game/core/debug/DebugRegistry";
 import { AbilityState } from "../handball/handballAbilities";
@@ -45,7 +46,7 @@ export function VolleyballGame() {
   }, []);
 
   const human = CharacterRegistry.get(sim.human.character.id);
-  const factors = useMemo(() => attributeFactors(human.attributes), [human]);
+  const factors = useHumanFactors(human, sim.human);
 
   // Runs after PlayerController mounted (child effects first).
   useEffect(() => {

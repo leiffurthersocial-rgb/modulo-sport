@@ -5,6 +5,11 @@ import { useDebug } from "@/stores/debugStore";
 import { DebugRegistry } from "@/game/core/debug/DebugRegistry";
 import { InputManager } from "@/game/core/InputManager";
 import { cx } from "../ui/primitives";
+import { useApp } from "@/stores/appStore";
+import { CharacterRegistry } from "@/game/characters/CharacterRegistry";
+import type { CharacterAttributes } from "@/game/characters/characterTypes";
+
+const STAT_KEYS: Array<keyof CharacterAttributes> = ["speed", "shooting", "passing", "jumping", "stamina", "agility"];
 
 /**
  * In-game test panel. Toggle with ` (Backquote) when Debug mode is on.
@@ -85,6 +90,7 @@ export function DebugPanel({ touch }: { touch: boolean }) {
           greybox
         </Btn>
       </Section>
+      <StatEditor />
       {[...groups.entries()].map(([g, cmds]) => (
         <Section key={g} title={g}>
           {cmds.map((c) => (
@@ -112,5 +118,48 @@ function Btn({ children, onClick, active }: { children: React.ReactNode; onClick
     <button onClick={onClick} className={cx("rounded-md px-2 py-1 transition", active ? "bg-accent text-ink" : "bg-white/10 hover:bg-white/20")}>
       {children}
     </button>
+  );
+}
+
+/** Sliders for the player's own stats; changes apply live in the match. */
+function StatEditor() {
+  const override = useDebug((s) => s.statOverride);
+  const setOverride = useDebug((s) => s.setStatOverride);
+  const me = CharacterRegistry.get(useApp((s) => s.selectedCharacterId));
+  const cur = override ?? me.attributes;
+  const total = STAT_KEYS.reduce((n, k) => n + cur[k], 0);
+  const fill = (v: number) => setOverride(Object.fromEntries(STAT_KEYS.map((k) => [k, v])) as unknown as CharacterAttributes);
+  return (
+    <div className="mb-2">
+      <div className="mb-1 flex items-baseline justify-between text-[10px] uppercase tracking-widest text-mist">
+        <span>My stats {override ? "(custom)" : `(${me.name})`}</span>
+        <span className="normal-case tracking-normal">total {total}</span>
+      </div>
+      <div className="grid grid-cols-[4.5rem_1fr_1.75rem] items-center gap-x-2 gap-y-1 rounded-lg bg-white/5 p-2">
+        {STAT_KEYS.map((k) => (
+          <div key={k} className="contents">
+            <span className={cx("text-mist", override && override[k] !== me.attributes[k] && "text-accent")}>{k}</span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={cur[k]}
+              onChange={(e) => setOverride({ ...cur, [k]: Number(e.target.value) })}
+              className="h-5 w-full"
+              style={{ ["--fill" as string]: `${cur[k]}%` }}
+            />
+            <span className="tabular text-right">{cur[k]}</span>
+          </div>
+        ))}
+      </div>
+      <div className="mt-1 flex flex-wrap gap-1">
+        <Btn active={!override} onClick={() => setOverride(null)}>
+          reset
+        </Btn>
+        <Btn onClick={() => fill(100)}>all 100</Btn>
+        <Btn onClick={() => fill(50)}>all 50</Btn>
+        <Btn onClick={() => fill(0)}>all 0</Btn>
+      </div>
+    </div>
   );
 }

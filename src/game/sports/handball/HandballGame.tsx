@@ -1,5 +1,6 @@
 "use client";
 
+import { useHumanFactors } from "@/game/characters/useHumanFactors";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -9,7 +10,7 @@ import { CameraEffects } from "@/game/core/CameraEffects";
 import { InputManager } from "@/game/core/InputManager";
 import { AudioManager } from "@/game/core/audio/AudioManager";
 import { PlayerController } from "@/game/player/PlayerController";
-import { CharacterRegistry, attributeFactors } from "@/game/characters/CharacterRegistry";
+import { CharacterRegistry } from "@/game/characters/CharacterRegistry";
 import { handballSport } from ".";
 import { HandballSim } from "./HandballSim";
 import { defaultHandballRules } from "./handballRules";
@@ -50,7 +51,7 @@ export function HandballGame() {
   }, []);
 
   const human = CharacterRegistry.get(sim.human.character.id);
-  const factors = useMemo(() => attributeFactors(human.attributes), [human]);
+  const factors = useHumanFactors(human, sim.human);
 
   // Test commands for the debug panel.
   useEffect(() => {
