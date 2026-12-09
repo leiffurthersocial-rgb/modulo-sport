@@ -1006,6 +1006,7 @@ export class HandballSim {
         abilityCharge: Math.floor(ab.charge * 50) / 50,
         abilityLeft: ab.active && ab.def.duration > 0 ? Math.ceil((ab.left / ab.def.duration) * 50) / 50 : 0,
         abilityArmed: ab.armed,
+        abilityArmedHint: ab.def.armedHint ?? "",
       });
     }
     m.patch({

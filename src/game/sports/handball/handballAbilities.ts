@@ -37,6 +37,8 @@ export interface AbilityDef {
   kind: "armed" | "timed" | "instant";
   duration: number;
   color: string;
+  /** HUD line while armed (default "Armed — shoot!"). */
+  armedHint?: string;
 }
 
 export const HANDBALL_ABILITIES: Record<HandballAbilityId, AbilityDef> = {
@@ -68,7 +70,7 @@ export const HANDBALL_ABILITIES: Record<HandballAbilityId, AbilityDef> = {
     glyph: "BC",
     tagline: "Aim at the corner. It gets there.",
     description: "Arms your next shot: it leaves wide and bends back onto exactly where you aimed, around the keeper. Strafe while shooting to pick the side.",
-    cooldown: 15,
+    cooldown: 18,
     kind: "armed",
     duration: 12,
     color: "#4fd2ff",
@@ -79,7 +81,7 @@ export const HANDBALL_ABILITIES: Record<HandballAbilityId, AbilityDef> = {
     glyph: "BD",
     tagline: "Nobody stops you.",
     description: "5 s: +15% speed, unstealable, and defenders in your way get knocked aside.",
-    cooldown: 28,
+    cooldown: 24,
     kind: "timed",
     duration: 5,
     color: "#ffb02e",
@@ -100,10 +102,11 @@ export const HANDBALL_ABILITIES: Record<HandballAbilityId, AbilityDef> = {
     name: "Sky Hook",
     glyph: "SH",
     tagline: "Fly over the 6 m line.",
-    description: "Launches you into a huge, floaty jump with slow motion while you hold the ball. Shots from the air are hard to save.",
-    cooldown: 24,
-    kind: "timed",
-    duration: 3,
+    description: "Arms a huge, floaty jump: your next jump flies, with slow motion while you hold the ball. Shots from the air are hard to save.",
+    cooldown: 22,
+    kind: "armed",
+    duration: 15,
+    armedHint: "Armed — jump to fly",
     color: "#b89cff",
   },
   magnet: {
@@ -134,7 +137,7 @@ export const HANDBALL_ABILITIES: Record<HandballAbilityId, AbilityDef> = {
     glyph: "FO",
     tagline: "Everyone else slows down.",
     description: "4 s of bullet time: the world moves at a third of the speed, you don't. AI with Focus gets a perfectly placed shot instead.",
-    cooldown: 34,
+    cooldown: 30,
     kind: "timed",
     duration: 4,
     color: "#e9f4ff",
@@ -162,6 +165,8 @@ export interface BaseAbilityDef {
   kind: "armed" | "timed" | "instant";
   duration: number;
   color: string;
+  /** HUD line while armed (default "Armed — shoot!"). */
+  armedHint?: string;
 }
 
 export class AbilityState<D extends BaseAbilityDef = AbilityDef> {
@@ -185,6 +190,9 @@ const _w = new THREE.Vector3();
 
 export class AbilitySystem {
   constructor(private sim: HandballSim) {}
+
+  /** Sky Hook: the armed jump has taken off. */
+  private skyFlying = false;
 
   init() {
     for (const a of this.sim.athletes) {
@@ -277,10 +285,8 @@ export class AbilitySystem {
         this.blink(a);
         break;
       case "skyhook":
-        if (human) {
-          playerRuntime.launch = 7.6 * Math.sqrt(a.factors.jumping);
-          playerRuntime.gravityScale = 0.42;
-        } else s.armed = true;
+        // Armed: the next jump becomes the sky jump (see whileActive).
+        this.skyFlying = false;
         break;
       case "focus":
         if (human) {
@@ -296,7 +302,10 @@ export class AbilitySystem {
     s.armed = false;
     if (!a.isHuman) return;
     if (s.def.id === "turbo") playerRuntime.staminaFree = false;
-    if (s.def.id === "skyhook") playerRuntime.gravityScale = 1;
+    if (s.def.id === "skyhook") {
+      playerRuntime.gravityScale = 1;
+      this.skyFlying = false;
+    }
     if (s.def.id === "focus") {
       playerRuntime.timeImmune = false;
       CameraEffects.forceSlow(1, 0);
@@ -345,10 +354,24 @@ export class AbilitySystem {
       }
       case "skyhook": {
         if (!a.isHuman) break;
+        if (!this.skyFlying) {
+          // Waiting for the take-off: a normal jump becomes the sky jump.
+          if (!playerRuntime.grounded && playerRuntime.velocity.y > 1 && playerRuntime.airTime < 0.12) {
+            this.skyFlying = true;
+            s.armed = false;
+            s.left = Math.max(s.left, 3.5);
+            playerRuntime.launch = 7.6 * Math.sqrt(a.factors.jumping);
+            playerRuntime.gravityScale = 0.42;
+            a.abilityFlash = 1;
+            AudioManager.play("impact", 0.5);
+            CameraEffects.kickFov(6);
+          }
+          break;
+        }
         const airborne = !playerRuntime.grounded || playerRuntime.launch > 0;
         if (airborne && sim.ball.holder === a) CameraEffects.forceSlow(0.5, 0.15);
         // Ends on landing.
-        if (playerRuntime.grounded && playerRuntime.airTime === 0 && s.def.duration - s.left > 0.3) s.left = Math.min(s.left, 0.0001);
+        if (playerRuntime.grounded && playerRuntime.velocity.y <= 0 && playerRuntime.launch === 0) s.left = Math.min(s.left, 0.0001);
         break;
       }
     }
@@ -420,6 +443,8 @@ export class AbilitySystem {
       to.hotHand = 6;
       return { speed: speed * 1.6, error: 0, special: "playmaker", spin: 0 };
     }
+    if (this.is(to, "playmaker")) to.hotHand = 6; // give-and-go: the ball comes back hot
+
     return { speed, error, special: null, spin: 0 };
   }
 
@@ -452,8 +477,10 @@ export class AbilitySystem {
     } else if (s?.armed && (s.def.id === "skyhook" || s.def.id === "focus") && !a.isHuman) {
       special = s.def.id;
       consume();
-    } else if (a.isHuman && this.is(a, "skyhook") && !playerRuntime.grounded) {
+    } else if (a.isHuman && this.is(a, "skyhook") && this.skyFlying && !playerRuntime.grounded) {
       special = "skyhook";
+    } else if (a.isHuman && this.is(a, "focus")) {
+      special = "focus"; // shooting in bullet time: picked spot, hard to read
     } else if (a.hotHand > 0) {
       special = "hot";
       a.hotHand = 0;

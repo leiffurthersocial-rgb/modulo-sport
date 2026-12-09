@@ -395,6 +395,7 @@ function AbilityWidget() {
   const desc = useMatch((s) => s.abilityDescription);
   const charge = useMatch((s) => s.abilityCharge);
   const left = useMatch((s) => s.abilityLeft);
+  const armedHint = useMatch((s) => s.abilityArmedHint);
   const armed = useMatch((s) => s.abilityArmed);
   const key = useSettings((s) => s.bindings.ability)
     .replace(/^Key/, "")
@@ -456,7 +457,7 @@ function AbilityWidget() {
         <span className="text-xs text-mist">
           {active
             ? armed && left === 0
-              ? "Armed — shoot!"
+              ? armedHint || "Armed — shoot!"
               : "Active"
             : ready
               ? desc

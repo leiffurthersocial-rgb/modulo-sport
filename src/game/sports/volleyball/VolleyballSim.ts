@@ -200,7 +200,6 @@ export class VolleyballSim {
   private rallyLength = 0;
   /** Spike practice */
   practice = { points: 0, streak: 0, best: 0, timeLeft: 60, kills: 0, attempts: 0 };
-  private diveReachUntil = 0;
   private lastPointReason = "";
 
   constructor(cfg: VSimConfig) {
@@ -885,7 +884,6 @@ export class VolleyballSim {
   private humanReach() {
     let r = 1.35;
     if (this.abilityActive(this.human, "magnet")) r = 2.0;
-    if (this.time < this.diveReachUntil) r = Math.max(r, 1.7);
     return r;
   }
 
@@ -1017,6 +1015,8 @@ export class VolleyballSim {
         plan.kind = "attack";
         plan.label = "Tip";
       } else if (spike) {
+        // Sky Spike: hanging in the air makes the timing forgiving.
+        if (this.skyJump) charge = Math.max(charge, 0.85);
         let sp = THREE.MathUtils.lerp(11, 21.5, Math.pow(charge, 1.3)) * h.factors.shooting;
         if (!dry && charge < 0.8) {
           // Mistimed: the contact is off-centre and the ball sprays.
@@ -1033,8 +1033,8 @@ export class VolleyballSim {
           plan.special = "thunder";
           plan.ability = "thunder";
         }
-        if (!plan.special && this.abilityActive(h, "skyspike")) {
-          sp *= 1.1;
+        if (!plan.special && this.skyJump) {
+          sp *= 1.25;
           plan.special = "sky";
         }
         plan.vel = this.spikeVelocity(from, target, sp);
@@ -1090,6 +1090,7 @@ export class VolleyballSim {
     const b = this.ball;
     const plan = this.planHit(button, charge, b.pos.clone(), false);
     if (plan.ability) this.consumeArmed(h);
+    if (plan.special === "sky") this.consumeArmed(h);
     if (plan.special === "hot") h.hotHand = 0;
     const ok = this.touch(h, plan.kind, plan.vel, { special: plan.special, wobble: plan.wobble, intended: plan.intended });
     if (ok && plan.kind === "spike" && this.cfg.modeId === "spike-practice") this.practice.attempts++;
@@ -1403,11 +1404,8 @@ export class VolleyballSim {
     const live = this.phase === "rally" || this.phase === "serve";
     if (s.left > 0) {
       s.left = Math.max(0, s.left - (s.def.id === "focus" ? realDt : dt));
-      if (s.def.id === "skyspike" && !playerRuntime.grounded && this.ball.inPlay) CameraEffects.forceSlow(0.5, 0.15);
-      if (s.def.id === "skyspike" && playerRuntime.grounded && s.def.duration - s.left > 0.3) s.left = 0;
       if (s.left === 0) {
         s.armed = false;
-        if (s.def.id === "skyspike") playerRuntime.gravityScale = 1;
         if (s.def.id === "focus") {
           playerRuntime.timeImmune = false;
           CameraEffects.forceSlow(1, 0);
@@ -1422,10 +1420,65 @@ export class VolleyballSim {
         getMatch().toast({ kind: "achievement", title: `${s.def.name} ready`, subtitle: "Press the ability key" });
       }
     }
+    this.updateSkyJump(s);
+    if (s.def.id === "dive" && s.armed && this.phase === "rally") this.tryPancake(h);
     if (live && InputManager.wasPressed("ability")) {
       if (s.ready) this.activate(h);
       else AudioManager.ui_("back");
     }
+  }
+
+  /** Sky Spike: the first jump while armed becomes a huge, floaty one. */
+  private skyJump = false;
+
+  private updateSkyJump(s: NonNullable<VAthlete["ability"]>) {
+    const h = this.human;
+    if (!this.skyJump && s.def.id === "skyspike" && s.armed && !playerRuntime.grounded && playerRuntime.velocity.y > 1 && playerRuntime.airTime < 0.12) {
+      this.skyJump = true;
+      playerRuntime.launch = 7.6 * Math.sqrt(h.factors.jumping);
+      playerRuntime.gravityScale = 0.42;
+      h.abilityFlash = 1;
+      AudioManager.play("impact", 0.5);
+      CameraEffects.kickFov(6);
+    }
+    if (!this.skyJump) return;
+    const b = this.ball;
+    if (b.inPlay && !b.held && b.pos.distanceTo(h.pos) < 4.5) CameraEffects.forceSlow(0.5, 0.15);
+    if (playerRuntime.grounded && playerRuntime.velocity.y <= 0) {
+      this.skyJump = false;
+      playerRuntime.gravityScale = 1;
+    }
+  }
+
+  /**
+   * Pancake Dive: when a ball is about to hit the floor in our court within
+   * reach of a dive, throw yourself at it and dig it up to the setter.
+   */
+  private tryPancake(h: VAthlete) {
+    const b = this.ball;
+    if (!b.inPlay || b.held || b.vel.y >= 0 || b.pos.y > 0.55) return;
+    const s = this.side(h.team);
+    if (b.pos.x * s < 0.2 || Math.abs(b.pos.x) > VB_COURT.halfLength + 0.3 || Math.abs(b.pos.z) > VB_COURT.halfWidth + 0.3) return;
+    if (b.touchTeam === h.team && b.touches >= 3) return;
+    if (b.lastHitter === h && b.touchTeam === h.team && b.lastKind !== "block" && !this.solo(h.team)) return;
+    const dx = b.pos.x - h.pos.x;
+    const dz = b.pos.z - h.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 7) return;
+    const to = new THREE.Vector3(s * 1.6, 2.4, clamp(b.pos.z * 0.5, -3, 3));
+    if (this.solo(h.team)) to.set(s * clamp(Math.abs(b.pos.x) - 1, 1, VB_COURT.halfLength - 1), 2.4, clamp(b.pos.z, -3, 3));
+    const vel = this.arcVelocity(b.pos.clone().setY(Math.max(b.pos.y, BALL_R + 0.05)), to, 4.6);
+    if (!this.touch(h, "pass", vel, {})) return;
+    this.consumeArmed(h);
+    if (d > 0.4) {
+      const speed = Math.max(0, d - 0.6) / 0.22;
+      playerRuntime.dash.set((dx / d) * speed, 0.22, (dz / d) * speed);
+    }
+    h.abilityFlash = 1;
+    CameraEffects.kickFov(10);
+    CameraEffects.impulse(0.2);
+    AudioManager.play("impact", 0.7, b.pos);
+    getMatch().toast({ kind: "streak", title: "Pancake!", subtitle: "Saved off the floor" });
   }
 
   activate(a: VAthlete) {
@@ -1438,34 +1491,13 @@ export class VolleyballSim {
     AudioManager.play("impact", 0.55);
     CameraEffects.kickFov(5);
     CameraEffects.impulse(0.12);
-    getMatch().toast({ kind: "streak", title: s.def.name, subtitle: s.def.tagline });
+    const awayFromNet = s.def.id === "wall" && Math.abs(a.pos.x) > 1.6;
+    getMatch().toast({ kind: "streak", title: s.def.name, subtitle: awayFromNet ? "Get to the net: it only blocks there" : s.def.tagline });
     switch (s.def.id) {
-      case "skyspike":
-        playerRuntime.launch = 7.4 * Math.sqrt(a.factors.jumping);
-        playerRuntime.gravityScale = 0.42;
-        break;
       case "focus":
         CameraEffects.forceSlow(0.33, s.def.duration);
         playerRuntime.timeImmune = true;
         break;
-      case "dive": {
-        const s2 = this.side(a.team);
-        let dir: THREE.Vector3;
-        let dist = 4.5;
-        if (this.landing && Math.sign(this.landing.x) === s2) {
-          dir = _v.set(this.landing.x - a.pos.x, 0, this.landing.z - a.pos.z);
-          dist = clamp(dir.length(), 1, 7);
-          dir.normalize();
-        } else {
-          lookDirection(_look);
-          dir = _v.set(_look.x, 0, _look.z).normalize();
-        }
-        const speed = dist / 0.25;
-        playerRuntime.dash.set(dir.x * speed, 0.25, dir.z * speed);
-        this.diveReachUntil = this.time + 1.1;
-        CameraEffects.kickFov(10);
-        break;
-      }
     }
   }
 
@@ -2130,6 +2162,7 @@ export class VolleyballSim {
         abilityCharge: Math.floor(ab.charge * 50) / 50,
         abilityLeft: ab.active && ab.def.duration > 0 ? Math.ceil((ab.left / ab.def.duration) * 50) / 50 : 0,
         abilityArmed: ab.armed,
+        abilityArmedHint: ab.def.armedHint ?? "",
       });
     }
     this.uiTimer += dt;

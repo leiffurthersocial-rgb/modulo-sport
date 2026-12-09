@@ -118,7 +118,8 @@ function attackWithBall(sim: HandballSim, a: Athlete, dt: number, decide: boolea
   a.holdTime += dt;
   const g = sim.targetGoal(a.team);
   const distGoal = Math.hypot(g.x - a.pos.x, a.pos.z);
-  const range = sim.cfg.difficulty === "hard" ? 10.5 : sim.cfg.difficulty === "easy" ? 8.5 : 9.5;
+  const hot = a.hotHand > 0;
+  const range = (sim.cfg.difficulty === "hard" ? 10.5 : sim.cfg.difficulty === "easy" ? 8.5 : 9.5) + (hot ? 2 : 0);
 
   const humanMate = sim.human.team === a.team && sim.human.role !== "keeper" ? sim.human : null;
   // A human teammate asked for the ball: react quickly, not on the next decision tick.
@@ -135,10 +136,15 @@ function attackWithBall(sim: HandballSim, a: Athlete, dt: number, decide: boolea
     a.ai.pressReacted = true;
     decide = true;
   }
+  if (hot && a.holdTime > 0.35 && !a.ai.pressReacted) {
+    // Hot Hand: look for the shot right away.
+    a.ai.pressReacted = true;
+    decide = true;
+  }
   if (decide || a.holdTime > 3.2) {
     const feedHuman = humanMate ? humanAppeal(sim, a, humanMate) : 0;
     if (distGoal < range + (pressed ? 1.5 : 0) && a.holdTime > 0.35) {
-      let p = 0.3 + ((range - distGoal) / range) * 0.6 + a.holdTime * 0.08 + (pressed ? 0.25 : 0);
+      let p = 0.3 + ((range - distGoal) / range) * 0.6 + a.holdTime * 0.08 + (pressed ? 0.25 : 0) + (hot ? 0.45 : 0);
       if (shotBlocked(sim, a, g)) p *= 0.45;
       // Share the ball: an open human teammate makes AI mates shoot less.
       p *= 1 - Math.min(0.6, feedHuman * 0.35);

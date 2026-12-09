@@ -91,6 +91,8 @@ interface MatchState {
   /** 0 … 1 remaining while active. */
   abilityLeft: number;
   abilityArmed: boolean;
+  /** What the armed ability is waiting for. */
+  abilityArmedHint: string;
   /** Sport-specific key hints (desktop) — overrides the default handball hints. */
   customHints: Array<[string, string]> | null;
   /** Sport-specific labels for the two big touch buttons. */
@@ -133,6 +135,7 @@ const initial = () => ({
   abilityCharge: 0,
   abilityLeft: 0,
   abilityArmed: false,
+  abilityArmedHint: "",
   customHints: null as Array<[string, string]> | null,
   actionLabels: null as { primary: string; pass: string; jump?: string } | null,
   lineups: null as [string[], string[]] | null,
