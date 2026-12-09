@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { DEFAULT_TOUCH_LAYOUT, type TouchLayout } from "@/game/core/touchLayout";
 import { persist } from "zustand/middleware";
 
 export type QualityLevel = "low" | "medium" | "high";
@@ -52,6 +53,12 @@ export interface Settings {
   showHands: boolean;
   /** Classmates' names above their heads. */
   nameTags: boolean;
+  /** Position and size of each on-screen touch button. */
+  touchLayout: TouchLayout;
+  /** Size multiplier for all touch buttons. */
+  touchButtonScale: number;
+  /** Size multiplier for the movement stick. */
+  stickScale: number;
   reducedMotion: boolean;
   slowMotionGoals: boolean;
   showFps: boolean;
@@ -79,6 +86,9 @@ export const DEFAULT_SETTINGS: Settings = {
   headBob: true,
   showHands: true,
   nameTags: true,
+  touchLayout: DEFAULT_TOUCH_LAYOUT,
+  touchButtonScale: 1,
+  stickScale: 1,
   reducedMotion: false,
   slowMotionGoals: true,
   showFps: false,
@@ -123,7 +133,9 @@ export const useSettings = create<SettingsState>()(
       },
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Settings>;
-        return { ...current, ...p, bindings: { ...DEFAULT_BINDINGS, ...(p.bindings ?? {}) } };
+        const layout = { ...DEFAULT_TOUCH_LAYOUT };
+        for (const k of Object.keys(layout) as Array<keyof TouchLayout>) if (p.touchLayout?.[k]) layout[k] = { ...layout[k], ...p.touchLayout[k] };
+        return { ...current, ...p, bindings: { ...DEFAULT_BINDINGS, ...(p.bindings ?? {}) }, touchLayout: layout };
       },
     },
   ),

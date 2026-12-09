@@ -36,6 +36,8 @@ import { InputManager, type GameAction } from "@/game/core/InputManager";
 import { useMatch } from "@/stores/matchStore";
 import { useApp } from "@/stores/appStore";
 import { cx } from "../ui/primitives";
+import { useSettings } from "@/stores/settingsStore";
+import type { TouchButtonId } from "@/game/core/touchLayout";
 
 /**
  * Landscape iPad controls: floating left joystick (spawns where the thumb
@@ -51,20 +53,24 @@ export function TouchControls() {
     <div className="pointer-events-none absolute inset-0 select-none" style={{ touchAction: "none" }}>
       <Joystick />
       <LookArea />
-      <div className="pointer-events-none absolute bottom-[max(1.5rem,env(safe-area-inset-bottom))] right-[max(1.5rem,env(safe-area-inset-right))] grid grid-cols-[auto_auto] items-end gap-3">
-        <div className="flex flex-col gap-3">
-          <AbilityButton />
-          {labels ? (
-            <ActionButton action="pass" size="md" label={labels.pass} />
-          ) : hasBall ? (
-            <ActionButton action="pass" size="md" label="Pass" />
-          ) : (
-            <ActionButton action="interact" size="md" label="Grab" />
-          )}
-          <ActionButton action="jump" size="sm" label={labels?.jump ?? "Jump"} />
-        </div>
+      <Placed id="ability">
+        <AbilityButton />
+      </Placed>
+      <Placed id="pass">
+        {labels ? (
+          <ActionButton action="pass" size="md" label={labels.pass} />
+        ) : hasBall ? (
+          <ActionButton action="pass" size="md" label="Pass" />
+        ) : (
+          <ActionButton action="interact" size="md" label="Grab" />
+        )}
+      </Placed>
+      <Placed id="jump">
+        <ActionButton action="jump" size="sm" label={labels?.jump ?? "Jump"} />
+      </Placed>
+      <Placed id="primary">
         <ActionButton action="primary" size="lg" label={labels ? labels.primary : hasBall ? "Shoot" : "Steal"} accent charge={charge} />
-      </div>
+      </Placed>
       <button
         onPointerDown={() => setPaused(true)}
         className="glass pointer-events-auto absolute right-[max(1rem,env(safe-area-inset-right))] top-[max(1rem,env(safe-area-inset-top))] grid h-12 w-12 place-items-center rounded-full text-lg"
@@ -72,7 +78,23 @@ export function TouchControls() {
       >
         ❚❚
       </button>
-      <ActionButtonSprint />
+      <Placed id="sprint">
+        <ActionButtonSprint />
+      </Placed>
+    </div>
+  );
+}
+
+/** Positions a touch button where the player put it (Settings → Controls → Touch). */
+function Placed({ id, children }: { id: TouchButtonId; children: ReactNode }) {
+  const p = useSettings((s) => s.touchLayout[id]);
+  const g = useSettings((s) => s.touchButtonScale);
+  return (
+    <div
+      className="pointer-events-none absolute"
+      style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%`, transform: `translate(-50%, -50%) scale(${p.scale * g})` }}
+    >
+      {children}
     </div>
   );
 }
@@ -140,7 +162,7 @@ function ActionButtonSprint() {
         InputManager.setVirtual("sprint", next);
       }}
       className={cx(
-        "pointer-events-auto absolute bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-1/2 h-12 -translate-x-1/2 rounded-full px-5 text-xs font-semibold backdrop-blur-md",
+        "pointer-events-auto h-12 whitespace-nowrap rounded-full px-5 text-xs font-semibold backdrop-blur-md",
         on ? "bg-chalk text-ink" : "border border-white/15 bg-white/10",
       )}
       style={{ touchAction: "none" }}
@@ -154,7 +176,8 @@ function Joystick() {
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const id = useRef<number | null>(null);
-  const R = 64;
+  const stickScale = useSettings((s) => s.stickScale);
+  const R = 64 * stickScale;
   const onDown = (e: RPointerEvent) => {
     // A new thumb always takes over. (Refusing it while an old pointer was
     // still registered meant a missed pointerup locked the stick in one
@@ -205,7 +228,7 @@ function Joystick() {
       {origin && (
         <div className="absolute" style={{ left: origin.x, top: origin.y - 80 }}>
           <div className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/20 bg-white/8 backdrop-blur-sm" style={{ width: R * 2.2, height: R * 2.2 }} />
-          <div className="absolute h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full bg-chalk/80" style={{ transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))` }} />
+          <div className="absolute rounded-full bg-chalk/80" style={{ width: 64 * stickScale, height: 64 * stickScale, transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))` }} />
         </div>
       )}
     </div>

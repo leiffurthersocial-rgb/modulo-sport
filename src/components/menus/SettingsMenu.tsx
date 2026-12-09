@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useApp } from "@/stores/appStore";
 import { useSettings, type BindableAction } from "@/stores/settingsStore";
+import { TouchLayoutEditor } from "./TouchLayoutEditor";
 import { Button, ScreenShell, SectionTitle, Segmented, Slider, Toggle, click, cx } from "../ui/primitives";
 
 const ACTION_LABELS: Partial<Record<BindableAction, string>> = {
@@ -29,6 +30,7 @@ export function SettingsMenu({ overlay }: { overlay?: boolean }) {
   const s = useSettings();
   const [tab, setTab] = useState<"controls" | "graphics" | "audio" | "accessibility">("controls");
   const [rebinding, setRebinding] = useState<BindableAction | null>(null);
+  const [editingLayout, setEditingLayout] = useState(false);
 
   useEffect(() => {
     if (!rebinding) return;
@@ -49,6 +51,8 @@ export function SettingsMenu({ overlay }: { overlay?: boolean }) {
     } else go(back);
   };
   const pct = (v: number) => `${Math.round(v * 100)}%`;
+
+  if (editingLayout) return <TouchLayoutEditor onClose={() => setEditingLayout(false)} />;
 
   return (
     <ScreenShell kicker={overlay ? "Paused" : "Options"} title="Settings" onBack={onBack} wide actions={<Button variant="outline" onClick={() => s.resetAll()}>Reset all</Button>}>
@@ -72,6 +76,13 @@ export function SettingsMenu({ overlay }: { overlay?: boolean }) {
               <Slider label="Camera sensitivity" value={s.cameraSensitivity} min={0.5} max={2} onChange={(v) => s.set("cameraSensitivity", v)} format={(v) => v.toFixed(2)} />
               <Slider label="Field of view" value={s.fov} min={60} max={120} step={1} onChange={(v) => s.set("fov", v)} format={(v) => `${v}°`} />
               <Toggle label="Invert Y axis" value={s.invertY} onChange={(v) => s.set("invertY", v)} />
+              <SectionTitle>Touch controls</SectionTitle>
+              <Slider label="Button size" value={s.touchButtonScale} min={0.6} max={1.6} step={0.05} onChange={(v) => s.set("touchButtonScale", v)} format={pct} />
+              <Slider label="Movement stick size" value={s.stickScale} min={0.6} max={1.6} step={0.05} onChange={(v) => s.set("stickScale", v)} format={pct} />
+              <div className="flex flex-wrap items-center gap-3 py-2">
+                <Button onClick={() => setEditingLayout(true)}>Edit button layout</Button>
+                <span className="text-xs text-mist">Drag each button where your thumbs want it and resize them one by one.</span>
+              </div>
               <SectionTitle>Keyboard</SectionTitle>
               <div className="grid gap-1 sm:grid-cols-2">
                 {(Object.keys(ACTION_LABELS) as BindableAction[]).map((a) => (

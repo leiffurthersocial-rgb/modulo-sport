@@ -31,6 +31,8 @@ export type VTeam = 0 | 1;
 export type VModeId = "match" | "spike-practice";
 export type VPhase = "countdown" | "serve" | "rally" | "point" | "ended";
 
+/** Jump-timing quality at or above which a spike counts as perfect. */
+const PERFECT_TIMING = 0.78;
 export const VB_TEAM_NAMES: [string, string] = ["Lime", "Orange"];
 export const VB_TEAM_COLORS: [string, string] = ["#c6ff3d", "#ff7a2f"];
 
@@ -1001,18 +1003,27 @@ export class VolleyballSim {
     const float = ab?.armed && ab.def.id === "float";
     const thunder = ab?.armed && ab.def.id === "thunder";
 
-    if (button === "hit" || (nextTouch >= 3 && this.cfg.modeId !== "spike-practice")) {
+    const airborne = !playerRuntime.grounded;
+    const atNet = airborne && from.y > this.netTop + 0.05 && Math.abs(from.x) < 4.5;
+    const tip = button === "pass" && atNet && (nextTouch >= 2 || this.cfg.modeId === "spike-practice");
+    if (button === "hit" || tip || (nextTouch >= 3 && this.cfg.modeId !== "spike-practice")) {
       const target = this.aimPoint(new THREE.Vector3(), eye);
-      const airborne = !playerRuntime.grounded;
-      const spike = button === "hit" && airborne && from.y > this.netTop + 0.05 && Math.abs(from.x) < 4.5;
-      if (spike && charge < 0.18) {
+      // For spikes `charge` is the jump-timing quality (1 = contact right at the top).
+      const spike = button === "hit" && atNet;
+      if (tip) {
         // Tip: soft, just over the block into the short zone.
         target.x = os * clamp(Math.abs(target.x), 1.2, 3.4);
         plan.vel = this.clearingArc(from, target, Math.max(this.netTop + 0.55, from.y + 0.15));
         plan.kind = "attack";
         plan.label = "Tip";
       } else if (spike) {
-        let sp = THREE.MathUtils.lerp(12.5, 21, charge) * h.factors.shooting;
+        let sp = THREE.MathUtils.lerp(11, 21.5, Math.pow(charge, 1.3)) * h.factors.shooting;
+        if (!dry && charge < 0.8) {
+          // Mistimed: the contact is off-centre and the ball sprays.
+          const err = (0.8 - charge) * 2.2 * errorScale(h.factors.shooting);
+          target.x += rand(-err, err) * 0.6;
+          target.z += rand(-err, err);
+        }
         if (h.hotHand > 0) {
           sp *= 1.2;
           plan.special = "hot";
@@ -1028,7 +1039,7 @@ export class VolleyballSim {
         }
         plan.vel = this.spikeVelocity(from, target, sp);
         plan.kind = "spike";
-        plan.label = charge > 0.85 ? "Full spike" : "Spike";
+        plan.label = charge >= PERFECT_TIMING ? "Perfect spike" : charge >= 0.45 ? "Spike" : "Mistimed spike";
       } else {
         // Standing hit / free ball: charge flattens the arc.
         const apex = Math.max(from.y + 0.2, THREE.MathUtils.lerp(this.netTop + 2.4, this.netTop + 0.7, charge));
@@ -1082,9 +1093,23 @@ export class VolleyballSim {
     if (plan.special === "hot") h.hotHand = 0;
     const ok = this.touch(h, plan.kind, plan.vel, { special: plan.special, wobble: plan.wobble, intended: plan.intended });
     if (ok && plan.kind === "spike" && this.cfg.modeId === "spike-practice") this.practice.attempts++;
-    if (ok && plan.kind === "spike" && charge > 0.85) {
-      CameraEffects.impulse(0.12);
-      AudioManager.play("impact", 1, b.pos);
+    if (ok && plan.kind === "spike") {
+      if (charge >= PERFECT_TIMING) {
+        CameraEffects.impulse(0.14);
+        AudioManager.play("impact", 1, b.pos);
+        getMatch().toast({ kind: "streak", title: "Perfect timing!" });
+      } else if (charge < 0.45) {
+        const jumpOff = this.jumpTiming() < this.contactQuality();
+        getMatch().toast({
+          kind: "info",
+          title: charge < 0.2 ? "Mistimed!" : "A bit off",
+          subtitle: jumpOff
+            ? playerRuntime.velocity.y > 0
+              ? "Still rising: hit at the top of your jump"
+              : "Already falling: jump a moment later"
+            : "Ball too far away: get under it, right above your hitting hand",
+        });
+      }
     }
     if (ok && (plan.kind === "set" || plan.kind === "pass") && plan.intended) {
       const mate = plan.intended;
@@ -1107,7 +1132,8 @@ export class VolleyballSim {
   /** 0–1 charge of whatever the player is winding up (for HUD + hands). */
   get humanCharge() {
     if (this.serveCharging) return this.serveCharge;
-    return Math.max(this.buttons.hit.held ? this.buttons.hit.charge : 0, this.buttons.pass.held ? this.buttons.pass.charge : 0);
+    const hit = this.buttons.hit;
+    return Math.max(hit.held && !playerRuntime.grounded ? hit.charge : 0, this.buttons.pass.held ? this.buttons.pass.charge : 0);
   }
 
   private humanInput(dt: number) {
@@ -1147,7 +1173,7 @@ export class VolleyballSim {
         st.prevD = Infinity;
       }
       if (st.held) {
-        st.charge = Math.min(1, st.charge + dt / 0.75);
+        st.charge = btn === "hit" ? this.hitTiming() : Math.min(1, st.charge + dt / 0.75);
         st.heldTime += dt;
         const canHit = this.humanCanHit();
         const d = canHit ? this.humanContactDistance() : Infinity;
@@ -1174,9 +1200,40 @@ export class VolleyballSim {
       }
       if (st.buffer > this.time && this.humanCanHit()) {
         st.buffer = 0;
-        this.executeHit(btn, st.bufCharge);
+        this.executeHit(btn, btn === "hit" ? this.hitTiming() : st.bufCharge);
       }
     }
+  }
+
+  /**
+   * Hit quality right now (0–1). In the air: jump timing (1 at the top) blended
+   * with how close the ball is to the hitting hand. Standing: contact only.
+   */
+  hitTiming(): number {
+    // Standing hits: only how cleanly you meet the ball counts.
+    if (playerRuntime.grounded) return this.contactQuality();
+    const jump = this.jumpTiming();
+    const contact = this.contactQuality();
+    // Both matter: a blend, but neither may be badly off.
+    return Math.min(jump * 0.6 + contact * 0.4, jump + 0.25, contact + 0.25);
+  }
+
+  /** 1 at the top of the jump, less while still rising or already falling. */
+  private jumpTiming() {
+    return clamp(1 - Math.abs(playerRuntime.velocity.y) / 7, 0, 1);
+  }
+
+  /** 1 when the ball is right at the hitting hand (above the head, slightly in front), 0 at the edge of reach. */
+  private contactQuality() {
+    const h = this.human;
+    const b = this.ball;
+    lookDirection(_look);
+    const fl = Math.hypot(_look.x, _look.z) || 1;
+    const hx = h.pos.x + (_look.x / fl) * 0.4;
+    const hz = h.pos.z + (_look.z / fl) * 0.4;
+    const hy = h.pos.y + playerRuntime.eyeHeight + 0.5;
+    const d = Math.hypot(b.pos.x - hx, b.pos.y - hy, b.pos.z - hz);
+    return clamp(1 - (d - 0.2) / Math.max(0.3, this.humanReach() - 0.2), 0, 1);
   }
 
   /** Height where a held button makes contact automatically: high for hits, waist / forehead for passes. */
@@ -2040,7 +2097,7 @@ export class VolleyballSim {
     const pass = this.buttons.pass;
     if (hit.held) {
       fpHands.base = "charge";
-      fpHands.charge = hit.charge;
+      fpHands.charge = playerRuntime.grounded ? 0.4 : 0.4 + hit.charge * 0.6;
     } else if (pass.held) {
       const high = b.inPlay && b.pos.y > h.pos.y + playerRuntime.eyeHeight - 0.25 && this.humanContactDistance() < 2.5;
       fpHands.base = high || (b.touchTeam === h.team && b.touches === 1) ? "set" : "bump";
@@ -2086,15 +2143,15 @@ export class VolleyballSim {
       : preview && preview.kind !== "serve"
         ? [
             ["Release", preview.net ? "Into the net!" : preview.label],
-            ["Hold", "More power / higher"],
+            preview.kind === "hit" ? ["Timing", "Meet the ball at the top of your jump"] : ["Hold", "More power / higher"],
           ]
         : canHit
           ? [
-              [`LMB / ${k(s.shoot)}`, spike ? "SPIKE! (hold = harder, tap = tip)" : "Hit over"],
-              [`RMB / ${k(s.pass)}`, passLabel],
+              [`LMB / ${k(s.shoot)}`, spike ? "SPIKE! (top of the jump = hardest)" : "Hit over"],
+              [`RMB / ${k(s.pass)}`, spike ? "Tip over the block" : passLabel],
             ]
           : [
-              [`Hold LMB / ${k(s.shoot)}`, "Wind up a hit"],
+              [`LMB / ${k(s.shoot)}`, "Hit · time it to your jump"],
               [`Hold RMB / ${k(s.pass)}`, "Pass where you look · tap = call"],
               [k(s.jump), "Jump / block"],
             ];
