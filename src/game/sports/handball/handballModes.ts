@@ -101,6 +101,38 @@ function computeRating(sim: HandballSim, won: boolean | null) {
   return Math.round(Math.max(3, Math.min(10, r)) * 10) / 10;
 }
 
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+/** Best player on either team, by goals, assists, saves and steals. */
+function playerOfTheMatch(sim: HandballSim): MatchResult["mvp"] {
+  let best: (typeof sim.athletes)[number] | null = null;
+  let bestScore = 0;
+  const score = (a: (typeof sim.athletes)[number]) => {
+    const s = a.stats;
+    return s.goals * 3 + s.assists * 2 + s.saves * 1.1 + s.steals * 1.2 + s.shotsOnTarget * 0.3 - s.turnovers * 0.5 + (a.isHuman ? 0.01 : 0);
+  };
+  for (const a of sim.athletes) {
+    const v = score(a);
+    if (v > bestScore) {
+      bestScore = v;
+      best = a;
+    }
+  }
+  if (!best) return undefined;
+  const s = best.stats;
+  const parts: string[] = [];
+  if (s.goals) parts.push(plural(s.goals, "goal"));
+  if (s.assists) parts.push(plural(s.assists, "assist"));
+  if (s.saves) parts.push(plural(s.saves, "save"));
+  if (s.steals) parts.push(plural(s.steals, "steal"));
+  return {
+    name: best.name,
+    color: best.team === 0 ? "#c6ff3d" : "#ff7a2f",
+    line: parts.slice(0, 3).join(" · ") || "Solid all round",
+    isHuman: best.isHuman,
+  };
+}
+
 function finish(sim: HandballSim, headline: string, extra?: MatchResult["extra"], won: boolean | null = null, played = 0) {
   const result: MatchResult = {
     modeId: sim.cfg.modeId,
@@ -112,6 +144,7 @@ function finish(sim: HandballSim, headline: string, extra?: MatchResult["extra"]
     rating: computeRating(sim, won),
     headline,
     extra,
+    mvp: sim.cfg.modeId === "quick-match" ? playerOfTheMatch(sim) : undefined,
   };
   getMatch().patch({ result });
   InputManager.exitPointerLock();

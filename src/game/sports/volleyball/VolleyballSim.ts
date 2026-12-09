@@ -1,10 +1,11 @@
 import * as THREE from "three";
+import { captainTeamNames, lineups } from "../teamNames";
 import type { RapierRigidBody } from "@react-three/rapier";
 import { InputManager } from "@/game/core/InputManager";
 import { AudioManager } from "@/game/core/audio/AudioManager";
 import { CameraEffects } from "@/game/core/CameraEffects";
 import { handPosition, lookDirection, playerRuntime } from "@/game/player/playerRuntime";
-import { CharacterRegistry, attributeFactors } from "@/game/characters/CharacterRegistry";
+import { CharacterRegistry, attributeFactors, errorScale } from "@/game/characters/CharacterRegistry";
 import { createPose, type AvatarPose } from "@/game/characters/CharacterAvatar";
 import type { CharacterDefinition } from "@/game/characters/characterTypes";
 import { getMatch, type MatchResult } from "@/stores/matchStore";
@@ -168,6 +169,7 @@ export class VolleyballSim {
     return a.team === this.human.team ? this.mateSkill : this.skill;
   }
   readonly athletes: VAthlete[] = [];
+  teamNames: [string, string] = VB_TEAM_NAMES;
   readonly human: VAthlete;
   readonly netTop: number;
   ball: VBall;
@@ -209,6 +211,10 @@ export class VolleyballSim {
     this.human = this.createAthlete("human", humanChar, 0, true);
     this.athletes.push(this.human);
     const others = roster.filter((c) => c.id !== humanChar.id);
+    for (let i = others.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [others[i], others[j]] = [others[j], others[i]];
+    }
     let k = 0;
     const take = () => others[k++ % others.length];
     if (cfg.modeId === "spike-practice") {
@@ -245,9 +251,11 @@ export class VolleyballSim {
       restingTime: 0,
     };
     this.server = this.human;
+    this.teamNames = captainTeamNames(this.athletes, VB_TEAM_NAMES);
     const m = getMatch();
     m.patch({
-      teamNames: VB_TEAM_NAMES,
+      teamNames: this.teamNames,
+      lineups: cfg.modeId === "spike-practice" ? null : lineups(this.athletes),
       teamColors: VB_TEAM_COLORS,
       carryRule: "off",
       timed: cfg.modeId === "spike-practice",
@@ -497,7 +505,7 @@ export class VolleyballSim {
     AudioManager.whistle("short");
     if (this.cfg.modeId === "spike-practice") return;
     this.score[team]++;
-    getMatch().toast({ kind: forHuman ? "goal" : "warning", title: forHuman ? `Point ${VB_TEAM_NAMES[team]}` : `Point ${VB_TEAM_NAMES[team]}`, subtitle: reason });
+    getMatch().toast({ kind: forHuman ? "goal" : "warning", title: `Point ${this.teamNames[team]}`, subtitle: reason });
     AudioManager.applause(forHuman ? 0.7 : 0.3);
     if (forHuman && credit?.a?.isHuman && (credit.stat === "kills" || credit.stat === "aces" || credit.stat === "blocks")) {
       CameraEffects.impulse(0.22);
@@ -1052,7 +1060,7 @@ export class VolleyballSim {
       to.y = set ? 2.6 : 2.4;
     }
     if (!dry && !perfect) {
-      const err = 0.3 * (1 - h.factors.passing * 0.3);
+      const err = 0.21 * errorScale(h.factors.passing);
       to.x += rand(-err, err);
       to.z += rand(-err, err);
     }
@@ -1945,6 +1953,30 @@ export class VolleyballSim {
   }
 
   // ---------------------------------------------------------------- end / UI
+  /** Best player on either team. */
+  private playerOfTheMatch(): MatchResult["mvp"] {
+    let best: VAthlete | null = null;
+    let bestScore = 0;
+    for (const a of this.athletes) {
+      const s = a.stats;
+      const v = s.kills * 2 + s.aces * 2 + s.blocks * 2 + s.digs + s.sets * 0.5 - s.errors + (a.isHuman ? 0.01 : 0);
+      if (v > bestScore) {
+        bestScore = v;
+        best = a;
+      }
+    }
+    if (!best) return undefined;
+    const s = best.stats;
+    const p = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+    const parts: string[] = [];
+    if (s.kills) parts.push(p(s.kills, "kill"));
+    if (s.aces) parts.push(p(s.aces, "ace"));
+    if (s.blocks) parts.push(p(s.blocks, "block"));
+    if (s.digs) parts.push(p(s.digs, "dig"));
+    if (s.sets && parts.length < 2) parts.push(p(s.sets, "set"));
+    return { name: best.name, color: VB_TEAM_COLORS[best.team], line: parts.slice(0, 3).join(" · ") || "Solid all round", isHuman: best.isHuman };
+  }
+
   private finish() {
     const h = this.human;
     const st = h.stats;
@@ -1978,6 +2010,7 @@ export class VolleyballSim {
             ["Rally points won", st.points],
           ],
     };
+    if (!practice) result.mvp = this.playerOfTheMatch();
     getMatch().patch({ result, phase: "ended" });
     InputManager.exitPointerLock();
     setTimeout(() => {
@@ -2076,7 +2109,7 @@ export class VolleyballSim {
       actionLabels: { primary: serving ? "Serve" : spike ? "Spike" : "Hit", pass: canHit ? passLabel : "Set me" },
       modeInfo: practice
         ? { label: "Spike practice", value: this.practice.streak > 1 ? `Streak ×${this.practice.streak}` : "" }
-        : { label: `First to ${this.cfg.pointsToWin}`, value: `${VB_TEAM_NAMES[this.servingTeam]} serving` },
+        : { label: `First to ${this.cfg.pointsToWin}`, value: `${this.teamNames[this.servingTeam]} serving` },
       streak: practice ? this.practice.streak : 0,
     });
   }

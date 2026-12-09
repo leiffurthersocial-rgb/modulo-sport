@@ -43,6 +43,16 @@ export function ResultsScreen() {
               <span className="text-lg font-semibold" style={{ color: colors[1] }}>{names[1]}</span>
             </div>
           )}
+          {r.mvp && (
+            <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.25, type: "spring" }} className="glass mx-auto mt-5 inline-flex items-center gap-3 rounded-full py-2 pl-2 pr-5">
+              <span className="grid h-8 w-8 place-items-center rounded-full text-sm font-bold text-ink" style={{ background: r.mvp.color }}>
+                ★
+              </span>
+              <span className="text-xs font-semibold uppercase tracking-widest text-mist">Player of the match</span>
+              <span className="font-display text-lg font-bold">{r.mvp.isHuman ? `${r.mvp.name} (you)` : r.mvp.name}</span>
+              <span className="text-sm text-chalk/70">{r.mvp.line}</span>
+            </motion.div>
+          )}
         </motion.div>
         <div className="mt-8 grid gap-4 md:grid-cols-[200px_1fr]">
           <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.3, type: "spring" }} className="glass grid place-items-center rounded-3xl p-6">

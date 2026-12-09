@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { CapsuleCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
@@ -8,6 +8,8 @@ import { playerRuntime } from "@/game/player/playerRuntime";
 import { Groups } from "@/game/core/physicsGroups";
 import { CharacterAvatar, type AvatarPose } from "@/game/characters/CharacterAvatar";
 import type { Athlete } from "./handballTypes";
+import { NameTag } from "@/game/characters/NameTag";
+import { SqueakDetector } from "@/game/core/audio/squeaks";
 
 /** Open cylinder (0…1 high) whose alpha fades from the floor upward. */
 const AURA_GEO = (() => {
@@ -32,6 +34,7 @@ export function AthleteView({ athlete, color }: { athlete: Athlete; color: strin
   const aura = useRef<THREE.Mesh>(null);
   const abilityColor = athlete.ability?.def.color ?? "#ffffff";
   const glow = useRef(0);
+  const squeak = useMemo(() => new SqueakDetector(18, 0.7), []);
   const pose = useRef<AvatarPose>(athlete.pose);
   const h = athlete.character.appearance.height;
   const half = Math.max(0.4, (h - 0.6) / 2);
@@ -48,6 +51,7 @@ export function AthleteView({ athlete, color }: { athlete: Athlete; color: strin
     if (!g) return;
     g.position.copy(athlete.pos);
     g.rotation.y = athlete.yaw;
+    squeak.update(athlete.pos, dt, athlete.pos.y < 0.05, 0.8);
     // Pass-target preview: ring at the feet + bigger, brighter marker.
     glow.current += ((athlete.passPreview ? 1 : 0) - glow.current) * Math.min(1, dt * 14);
     const k = glow.current;
@@ -94,6 +98,7 @@ export function AthleteView({ athlete, color }: { athlete: Athlete; color: strin
           <coneGeometry args={[0.09, 0.16, 3]} />
           <meshBasicMaterial color={color} toneMapped={false} transparent />
         </mesh>
+        <NameTag name={athlete.name} color={color} y={h + 0.66} />
       </group>
     </>
   );

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { errorScale } from "@/game/characters/CharacterRegistry";
 import { CameraEffects } from "@/game/core/CameraEffects";
 import { AudioManager } from "@/game/core/audio/AudioManager";
 import { getMatch } from "@/stores/matchStore";
@@ -123,13 +124,21 @@ function attackWithBall(sim: HandballSim, a: Athlete, dt: number, decide: boolea
   // A human teammate asked for the ball: react quickly, not on the next decision tick.
   if (humanMate && sim.callForPassUntil > sim.time && a.holdTime > 0.2 && laneOpen(sim, a, humanMate, 0.55)) {
     sim.callForPassUntil = 0;
-    sim.passTo(a, humanMate, sim.skill.passError * 0.5);
+    sim.passTo(a, humanMate, sim.skill.passError * 0.5 * errorScale(a.factors.passing));
     return;
+  }
+  // Under pressure: decide now instead of waiting for the next tick, and
+  // get rid of the ball sooner (a tight defender is about to strip it).
+  const presser = nearestOpponent(sim, a);
+  const pressed = !!presser && presser.role !== "keeper" && presser.pos.distanceTo(a.pos) < 1.8;
+  if (pressed && a.holdTime > 0.3 && !a.ai.pressReacted) {
+    a.ai.pressReacted = true;
+    decide = true;
   }
   if (decide || a.holdTime > 3.2) {
     const feedHuman = humanMate ? humanAppeal(sim, a, humanMate) : 0;
-    if (distGoal < range && a.holdTime > 0.35) {
-      let p = 0.3 + ((range - distGoal) / range) * 0.6 + a.holdTime * 0.08;
+    if (distGoal < range + (pressed ? 1.5 : 0) && a.holdTime > 0.35) {
+      let p = 0.3 + ((range - distGoal) / range) * 0.6 + a.holdTime * 0.08 + (pressed ? 0.25 : 0);
       if (shotBlocked(sim, a, g)) p *= 0.45;
       // Share the ball: an open human teammate makes AI mates shoot less.
       p *= 1 - Math.min(0.6, feedHuman * 0.35);
@@ -140,13 +149,13 @@ function attackWithBall(sim: HandballSim, a: Athlete, dt: number, decide: boolea
     }
     // Feed the human early when they're open and have been waiting.
     if (humanMate && feedHuman > 0.9 && a.holdTime > 0.45 && Math.random() < Math.min(0.85, feedHuman * 0.5)) {
-      sim.passTo(a, humanMate, sim.skill.passError * 0.7);
+      sim.passTo(a, humanMate, sim.skill.passError * 0.7 * errorScale(a.factors.passing));
       return;
     }
-    if (a.holdTime > rand(0.8, 2.2) || a.holdTime > 3.2) {
+    if (a.holdTime > (pressed ? 0.35 : rand(0.8, 2.2)) || a.holdTime > 3.2) {
       const mate = bestPassTarget(sim, a);
       if (mate) {
-        sim.passTo(a, mate, mate.isHuman ? sim.skill.passError * 0.7 : sim.skill.passError);
+        sim.passTo(a, mate, (mate.isHuman ? sim.skill.passError * 0.7 : sim.skill.passError) * errorScale(a.factors.passing));
         mate.ai.state = "receive";
         return;
       }
@@ -186,7 +195,7 @@ export function aiShoot(sim: HandballSim, a: Athlete, penalty: boolean) {
   release.y += 0.4;
   const target = new THREE.Vector3(g.x + g.dir * 0.3, rand(0.35, gh - 0.4), side * rand(0.3, 0.78) * (gw - 0.12));
   const dist = release.distanceTo(target);
-  const err = sim.skill.aimError * dist * (penalty ? 0.8 : 1) * sim.abilities.aiAimFactor(a);
+  const err = sim.skill.aimError * dist * (penalty ? 0.8 : 1) * sim.abilities.aiAimFactor(a) * errorScale(a.factors.shooting);
   target.y += rand(-err, err);
   target.z += rand(-err, err);
   const speed = (penalty ? rand(14, 19) : rand(12.5, 18.5)) * a.factors.shooting;
@@ -355,7 +364,7 @@ function keeperAI(sim: HandballSim, k: Athlete, dt: number, live: boolean) {
             best = m;
           }
         }
-        sim.passTo(k, best, sim.skill.passError);
+        sim.passTo(k, best, sim.skill.passError * errorScale(k.factors.passing));
       } else {
         // Nobody to pass to (free play): roll it back out.
         const from = sim.holdPoint(k, new THREE.Vector3());

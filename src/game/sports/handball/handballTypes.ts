@@ -17,6 +17,8 @@ export interface AIBrain {
   /** Delay before reacting to a new situation (difficulty). */
   reactTimer: number;
   stealCooldown: number;
+  /** Already reacted to a defender pressing during this possession. */
+  pressReacted?: boolean;
   /** Individual personality so AI players don't move identically. */
   personality: { aggression: number; width: number; depth: number; laziness: number; phase: number };
   /** Lateral slot index for formations. */

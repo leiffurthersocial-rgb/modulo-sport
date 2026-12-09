@@ -1,6 +1,37 @@
 "use client";
 
-import { useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
+
+/**
+ * Failsafe: runs `cb` when no finger is left on the screen. iPadOS sometimes
+ * ends a touch (system swipe, notification, palm rejection) without sending
+ * pointerup / pointercancel to the element that captured it; without this a
+ * stick or button could stay "held" forever.
+ */
+/** Pointer capture can throw if the touch already ended; never let that abort a handler. */
+function capture(e: RPointerEvent) {
+  try {
+    e.currentTarget.setPointerCapture(e.pointerId);
+  } catch {
+    /* pointer already gone */
+  }
+}
+
+function useAllFingersUp(cb: () => void) {
+  const ref = useRef(cb);
+  ref.current = cb;
+  useEffect(() => {
+    const check = (e: TouchEvent) => {
+      if (e.touches.length === 0) ref.current();
+    };
+    window.addEventListener("touchend", check, { passive: true });
+    window.addEventListener("touchcancel", check, { passive: true });
+    return () => {
+      window.removeEventListener("touchend", check);
+      window.removeEventListener("touchcancel", check);
+    };
+  }, []);
+}
 import { InputManager, type GameAction } from "@/game/core/InputManager";
 import { useMatch } from "@/stores/matchStore";
 import { useApp } from "@/stores/appStore";
@@ -53,7 +84,7 @@ function ActionButton({ action, label, size, accent, charge = 0 }: { action: Gam
   const last = useRef<{ id: number; x: number; y: number } | null>(null);
   const dim = size === "lg" ? "h-28 w-28 text-base" : size === "md" ? "h-20 w-20 text-sm" : "h-16 w-16 text-xs";
   const press = (e: RPointerEvent) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
+    capture(e);
     last.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
     setDown(true);
     InputManager.setVirtual(action, true);
@@ -70,12 +101,18 @@ function ActionButton({ action, label, size, accent, charge = 0 }: { action: Gam
     setDown(false);
     InputManager.setVirtual(action, false);
   };
+  useAllFingersUp(() => {
+    if (last.current) release();
+  });
+  // Unmounted while held (pause, label swap): don't leave the action down.
+  useEffect(() => () => InputManager.setVirtual(action, false), [action]);
   return (
     <button
       onPointerDown={press}
       onPointerMove={move}
       onPointerUp={release}
       onPointerCancel={release}
+      onLostPointerCapture={release}
       onContextMenu={(e) => e.preventDefault()}
       className={cx(
         "pointer-events-auto relative grid place-items-center rounded-full font-semibold backdrop-blur-md transition-transform",
@@ -119,9 +156,12 @@ function Joystick() {
   const id = useRef<number | null>(null);
   const R = 64;
   const onDown = (e: RPointerEvent) => {
-    if (id.current !== null) return;
+    // A new thumb always takes over. (Refusing it while an old pointer was
+    // still registered meant a missed pointerup locked the stick in one
+    // direction until the match ended.)
     id.current = e.pointerId;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    InputManager.setTouchMove(0, 0);
+    capture(e);
     setOrigin({ x: e.clientX, y: e.clientY });
     setKnob({ x: 0, y: 0 });
   };
@@ -137,12 +177,20 @@ function Joystick() {
     setKnob({ x: dx, y: dy });
     InputManager.setTouchMove(dx / R, -dy / R);
   };
-  const onUp = (e: RPointerEvent) => {
-    if (e.pointerId !== id.current) return;
+  const end = () => {
     id.current = null;
     setOrigin(null);
+    setKnob({ x: 0, y: 0 });
     InputManager.setTouchMove(0, 0);
   };
+  const onUp = (e: RPointerEvent) => {
+    if (e.pointerId !== id.current) return;
+    end();
+  };
+  useAllFingersUp(() => {
+    if (id.current !== null) end();
+  });
+  useEffect(() => () => InputManager.setTouchMove(0, 0), []);
   return (
     <div
       className="pointer-events-auto absolute bottom-0 left-0 top-20 w-[42%]"
@@ -150,6 +198,7 @@ function Joystick() {
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={onUp}
+      onLostPointerCapture={onUp}
       style={{ touchAction: "none" }}
     >
       {!origin && <Hint className="bottom-10 left-10">Move</Hint>}
@@ -169,7 +218,7 @@ function LookArea() {
     <div
       className="pointer-events-auto absolute bottom-0 right-0 top-20 w-[58%]"
       onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId);
+        capture(e);
         last.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       }}
       onPointerMove={(e) => {
@@ -180,6 +229,7 @@ function LookArea() {
       }}
       onPointerUp={(e) => last.current.delete(e.pointerId)}
       onPointerCancel={(e) => last.current.delete(e.pointerId)}
+      onLostPointerCapture={(e) => last.current.delete(e.pointerId)}
       style={{ touchAction: "none" }}
     >
       <Hint className="right-[45%] top-1/3">Drag to look</Hint>
@@ -205,11 +255,12 @@ function AbilityButton() {
   return (
     <button
       onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId);
+        capture(e);
         InputManager.setVirtual("ability", true);
       }}
       onPointerUp={() => InputManager.setVirtual("ability", false)}
       onPointerCancel={() => InputManager.setVirtual("ability", false)}
+      onLostPointerCapture={() => InputManager.setVirtual("ability", false)}
       onContextMenu={(e) => e.preventDefault()}
       className="pointer-events-auto relative grid h-16 w-16 place-items-center rounded-full font-display text-base font-bold backdrop-blur-md"
       style={{

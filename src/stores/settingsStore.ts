@@ -50,6 +50,8 @@ export interface Settings {
   headBob: boolean;
   /** First-person arms and hands. */
   showHands: boolean;
+  /** Classmates' names above their heads. */
+  nameTags: boolean;
   reducedMotion: boolean;
   slowMotionGoals: boolean;
   showFps: boolean;
@@ -76,6 +78,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ambienceVolume: 0.6,
   headBob: true,
   showHands: true,
+  nameTags: true,
   reducedMotion: false,
   slowMotionGoals: true,
   showFps: false,

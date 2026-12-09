@@ -1,4 +1,5 @@
 import { getDebug } from "@/stores/debugStore";
+import { captainTeamNames, lineups } from "../teamNames";
 import { AbilitySystem, type FlightSpecial } from "./handballAbilities";
 import * as THREE from "three";
 import { handsPlay } from "@/game/player/fpHands";
@@ -8,7 +9,7 @@ import { CameraEffects } from "@/game/core/CameraEffects";
 import { InputManager } from "@/game/core/InputManager";
 import { Groups } from "@/game/core/physicsGroups";
 import { createPose } from "@/game/characters/CharacterAvatar";
-import { CharacterRegistry, attributeFactors } from "@/game/characters/CharacterRegistry";
+import { CharacterRegistry, attributeFactors, errorScale } from "@/game/characters/CharacterRegistry";
 import type { CharacterDefinition } from "@/game/characters/characterTypes";
 import { handPosition, lookDirection, playerRuntime } from "@/game/player/playerRuntime";
 import { emptyStats, getMatch, type MatchPhase } from "@/stores/matchStore";
@@ -30,6 +31,9 @@ export interface SimConfig {
 }
 
 const TEAM_NAMES: [string, string] = ["Lime", "Orange"];
+
+/** The human's steal attempt (interact key near the ball carrier). */
+export const HUMAN_STEAL = { chance: 0.28, range: 1.7, cooldown: 0.7, failCooldown: 1.2 };
 const TEAM_COLORS: [string, string] = ["#c6ff3d", "#ff7a2f"];
 
 const _v = new THREE.Vector3();
@@ -103,7 +107,13 @@ export class HandballSim {
     this.mode = createModeController(this);
     this.mode.setupTeams();
     this.abilities.init();
-    getMatch().patch({ teamNames: TEAM_NAMES, teamColors: TEAM_COLORS, carryRule: cfg.rules.carryRule });
+    this.teamNames = captainTeamNames(this.athletes, TEAM_NAMES);
+    getMatch().patch({
+      teamNames: this.teamNames,
+      teamColors: TEAM_COLORS,
+      carryRule: cfg.rules.carryRule,
+      lineups: cfg.modeId === "quick-match" ? lineups(this.athletes) : null,
+    });
   }
 
   // ------------------------------------------------------------------ setup helpers
@@ -149,18 +159,27 @@ export class HandballSim {
   }
 
   /** Adds AI players. Characters are drawn from the roster (excluding the human's). */
+  /** Classmates not yet on court, shuffled; refilled only when everyone is playing. */
+  private deck: CharacterDefinition[] = [];
+
+  private dealCharacter(): CharacterDefinition {
+    if (this.deck.length === 0) {
+      this.deck = CharacterRegistry.all().filter((c) => c.id !== this.human.character.id);
+      for (let i = this.deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [this.deck[i], this.deck[j]] = [this.deck[j], this.deck[i]];
+      }
+    }
+    return this.deck.pop()!;
+  }
+
   addAI(team: TeamId, fieldCount: number, keeper: boolean) {
-    const pool = CharacterRegistry.all().filter((c) => c.id !== this.human.character.id);
-    let n = this.athletes.length;
     const teamField = this.athletes.filter((a) => a.team === team && a.role === "field").length;
     for (let i = 0; i < fieldCount; i++) {
-      const c = pool[(n + i * 3) % pool.length];
-      this.athletes.push(this.createAthlete(`t${team}-f${i}`, c, team, "field", false, teamField + i));
+      this.athletes.push(this.createAthlete(`t${team}-f${i}`, this.dealCharacter(), team, "field", false, teamField + i));
     }
-    n = this.athletes.length;
     if (keeper) {
-      const c = pool[(n * 5 + team) % pool.length];
-      this.athletes.push(this.createAthlete(`t${team}-gk`, c, team, "keeper", false, 0));
+      this.athletes.push(this.createAthlete(`t${team}-gk`, this.dealCharacter(), team, "keeper", false, 0));
     }
   }
 
@@ -303,6 +322,7 @@ export class HandballSim {
     b.slowTime = 0;
     if (a.isHuman) this.humanLastBall = this.time;
     a.holdTime = 0;
+    a.ai.pressReacted = false;
     a.carryDistance = 0;
     a.dribbling = false;
     a.hasDribbled = false;
@@ -561,7 +581,7 @@ export class HandballSim {
     _look.normalize();
     const power = THREE.MathUtils.lerp(8.5, 21.5, Math.pow(charge, 0.85)) * h.factors.shooting;
     // Running / overcharging adds a little inaccuracy.
-    const wobble = (playerRuntime.sprinting ? 0.025 : 0.008) / h.factors.shooting;
+    const wobble = (playerRuntime.sprinting ? 0.025 : 0.008) * errorScale(h.factors.shooting);
     _look.x += rand(-wobble, wobble);
     _look.y += rand(-wobble, wobble);
     _look.z += rand(-wobble, wobble);
@@ -611,7 +631,7 @@ export class HandballSim {
     if (this.checkGoalAreaRelease(h)) return;
     const best = this.pickPassTarget();
     if (best) {
-      this.passTo(h, best, 0.15 / h.factors.passing);
+      this.passTo(h, best, 0.15 * errorScale(h.factors.passing));
       best.ai.state = "receive";
     } else {
       // No teammate in view: soft lob in the look direction.
@@ -631,9 +651,9 @@ export class HandballSim {
     lookDirection(_look);
     _look.y = 0;
     const facing = to.normalize().dot(_look.normalize());
-    this.humanActionCooldown = 0.7;
-    if (dist > (this.abilities.is(h, "magnet") ? 2.6 : 1.7) || facing < 0.25) return;
-    let chance = (holder.role === "keeper" ? 0.15 : 0.42) * h.factors.agility * this.abilities.stealFactor(h);
+    this.humanActionCooldown = HUMAN_STEAL.cooldown;
+    if (dist > (this.abilities.is(h, "magnet") ? 2.6 : HUMAN_STEAL.range) || facing < 0.25) return;
+    let chance = (holder.role === "keeper" ? 0.15 : HUMAN_STEAL.chance) * h.factors.agility * this.abilities.stealFactor(h);
     if (this.abilities.stealImmune(holder)) chance = 0;
     if (Math.random() < chance) {
       holder.stats.turnovers++;
@@ -644,6 +664,8 @@ export class HandballSim {
       AudioManager.play("chime", 1, undefined, 2);
     } else {
       AudioManager.play("catch", 0.25, holder.pos);
+      // Reaching in and missing costs time.
+      this.humanActionCooldown = HUMAN_STEAL.failCooldown;
     }
   }
 
@@ -681,8 +703,10 @@ export class HandballSim {
     this.startStoppage(other, "free-throw", a.pos);
   }
 
+  teamNames: [string, string] = TEAM_NAMES;
+
   teamName(t: TeamId) {
-    return TEAM_NAMES[t];
+    return this.teamNames[t];
   }
 
   /** Stop play; after a short pause, `team` restarts with the ball near `at`. */

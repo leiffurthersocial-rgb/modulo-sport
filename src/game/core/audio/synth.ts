@@ -32,6 +32,36 @@ function noiseSource(ctx: BaseAudioContext, t: number, dur: number) {
   return src;
 }
 
+/** Sneaker rubber on a sealed wooden floor: short, wobbly high chirp. */
+export function squeak(ctx: BaseAudioContext, out: AudioNode, intensity = 0.7) {
+  const t = ctx.currentTime;
+  const k = Math.min(1, Math.max(0.2, intensity));
+  const dur = 0.07 + Math.random() * 0.09 + k * 0.05;
+  const f0 = 1500 + Math.random() * 1100;
+  const o = ctx.createOscillator();
+  o.type = "sawtooth";
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.linearRampToValueAtTime(f0 * (1.1 + Math.random() * 0.25), t + dur * 0.6);
+  o.frequency.linearRampToValueAtTime(f0 * 0.92, t + dur);
+  // Stick-slip judder.
+  const lfo = ctx.createOscillator();
+  lfo.frequency.value = 55 + Math.random() * 40;
+  const lg = ctx.createGain();
+  lg.gain.value = f0 * 0.06;
+  lfo.connect(lg).connect(o.frequency);
+  const bp = ctx.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.frequency.value = f0 * 1.4;
+  bp.Q.value = 2.5;
+  const g = ctx.createGain();
+  env(g, t, 0.006, 0.09 * k, dur);
+  o.connect(bp).connect(g).connect(out);
+  o.start(t);
+  lfo.start(t);
+  o.stop(t + dur + 0.05);
+  lfo.stop(t + dur + 0.05);
+}
+
 /** Leather ball on wooden floor: low thump + short slap. */
 export function ballBounce(ctx: BaseAudioContext, out: AudioNode, intensity: number) {
   const t = ctx.currentTime;

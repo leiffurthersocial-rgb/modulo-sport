@@ -63,17 +63,8 @@ export interface MatchResult {
   extra?: { label: string; value: string }[];
   /** Sport-specific stat rows; replaces the default handball rows when set. */
   rows?: Array<[string, string | number]>;
-}
-
-/** Fighting HUD: health bars and the last hit for the damage flash. */
-export interface FightHud {
-  hp: [number, number];
-  names: [string, string];
-  colors: [string, string];
-  /** Increments every time the human is hit (drives the red flash). */
-  hurt: number;
-  /** Short call-out under the bars ("Blocked", "Counter!", "KO"). */
-  callout: string;
+  /** Best player of the match (any team). */
+  mvp?: { name: string; color: string; line: string; isHuman: boolean };
 }
 
 interface MatchState {
@@ -104,7 +95,8 @@ interface MatchState {
   customHints: Array<[string, string]> | null;
   /** Sport-specific labels for the two big touch buttons. */
   actionLabels: { primary: string; pass: string; jump?: string } | null;
-  fight: FightHud | null;
+  /** Player names per team, shown during the opening countdown. */
+  lineups: [string[], string[]] | null;
   teamNames: [string, string];
   teamColors: [string, string];
   modeInfo: ModeInfo;
@@ -143,7 +135,7 @@ const initial = () => ({
   abilityArmed: false,
   customHints: null as Array<[string, string]> | null,
   actionLabels: null as { primary: string; pass: string; jump?: string } | null,
-  fight: null as FightHud | null,
+  lineups: null as [string[], string[]] | null,
   teamNames: ["Lime", "Orange"] as [string, string],
   teamColors: ["#c6ff3d", "#ff7a2f"] as [string, string],
   modeInfo: {} as ModeInfo,

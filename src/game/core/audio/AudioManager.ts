@@ -20,7 +20,7 @@ import * as synth from "./synth";
 
 export type Vec3Like = { x: number; y: number; z: number };
 
-type ProceduralSound = "bounce" | "catch" | "throw" | "post" | "net" | "chime" | "impact";
+type ProceduralSound = "bounce" | "catch" | "throw" | "post" | "net" | "chime" | "impact" | "squeak";
 
 class AudioManagerImpl {
   ctx: AudioContext | null = null;
@@ -194,6 +194,8 @@ class AudioManagerImpl {
         return synth.chime(ctx, this.ui, step);
       case "impact":
         return synth.impactLow(ctx, this.ui, intensity);
+      case "squeak":
+        return synth.squeak(ctx, out, intensity);
     }
   }
 

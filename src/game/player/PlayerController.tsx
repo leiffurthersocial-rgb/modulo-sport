@@ -1,7 +1,8 @@
 "use client";
 
 import { getDebug } from "@/stores/debugStore";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { SqueakDetector } from "@/game/core/audio/squeaks";
 import { useFrame, useThree } from "@react-three/fiber";
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from "@react-three/rapier";
 import type { Collider, KinematicCharacterController } from "@dimforge/rapier3d-compat";
@@ -45,6 +46,7 @@ export function PlayerController({ spawn, spawnYaw, bodyHeight, factors, jumpEna
   const move = useRef(createMovementState());
   const pos = useRef(new THREE.Vector3(...spawn));
   const bob = useRef({ phase: 0, lastStepSign: 1, amp: 0 });
+  const squeak = useMemo(() => new SqueakDetector(15, 1), []);
   const tmp = useRef({ desired: new THREE.Vector3(), euler: new THREE.Euler(0, 0, 0, "YXZ") });
 
   const capsuleHalf = Math.max(0.4, (bodyHeight - 2 * RADIUS) / 2);
@@ -192,6 +194,8 @@ export function PlayerController({ spawn, spawnYaw, bodyHeight, factors, jumpEna
       playerRuntime.sprinting = state.sprinting;
       if (getDebug().infiniteStamina || playerRuntime.staminaFree) state.stamina = 1;
       playerRuntime.stamina = state.stamina;
+
+      squeak.update(pos.current, dt, state.grounded, 1);
 
       // ---- Head bob + footsteps
       const speed = Math.hypot(state.velocity.x, state.velocity.z);

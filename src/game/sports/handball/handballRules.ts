@@ -75,6 +75,6 @@ export const AI_SKILL: Record<Difficulty, AISkill> = {
   },
   hard: {
     reaction: 0.2, aimError: 0.024, passError: 0.15, speedFactor: 1.0, stealChance: 0.3,
-    catchChance: 0.95, keeperReach: 1.25, keeperReaction: 0.14, keeperSave: 0.72, decisionInterval: 0.32,
+    catchChance: 0.95, keeperReach: 1.3, keeperReaction: 0.13, keeperSave: 0.76, decisionInterval: 0.3,
   },
 };

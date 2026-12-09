@@ -3,7 +3,6 @@ import { handballSport } from "../handball";
 import { volleyballSport } from "../volleyball";
 import { basketballSport } from "../basketball";
 import { footballSport } from "../football";
-import { boxingSport } from "../boxing";
 
 /**
  * Central list of sports. To add a sport: create `sports/<id>/index.ts`
@@ -13,7 +12,6 @@ import { boxingSport } from "../boxing";
 const SPORTS: SportDefinition<unknown>[] = [
   handballSport as SportDefinition<unknown>,
   volleyballSport as SportDefinition<unknown>,
-  boxingSport as SportDefinition<unknown>,
   basketballSport as SportDefinition<unknown>,
   footballSport as SportDefinition<unknown>,
 ];

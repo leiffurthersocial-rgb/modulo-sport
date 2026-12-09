@@ -2,6 +2,8 @@
 
 import { useHumanFactors } from "@/game/characters/useHumanFactors";
 import { useEffect, useMemo, useRef } from "react";
+import { NameTag } from "@/game/characters/NameTag";
+import { SqueakDetector } from "@/game/core/audio/squeaks";
 import { useFrame, useThree } from "@react-three/fiber";
 import { CapsuleCollider, CuboidCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
@@ -87,7 +89,7 @@ export function VolleyballGame() {
         ["mode", sim.cfg.modeId],
         ["phase", `${sim.phase} ${sim.phaseTimer.toFixed(1)}`],
         ["ball", b.held ? `held: ${b.held.name}` : b.inPlay ? `${b.lastKind ?? ""}${b.special ? `/${b.special}` : ""}` : "dead"],
-        ["touches", `${b.touchTeam === null ? "—" : ["Lime", "Orange"][b.touchTeam]} ${b.touches}`],
+        ["touches", `${b.touchTeam === null ? "—" : sim.teamNames[b.touchTeam]} ${b.touches}`],
         ["ball v", `${b.vel.length().toFixed(1)} m/s  y ${b.pos.y.toFixed(2)}`],
         ["receivers", sim.receiver.map((r) => r?.name ?? "—").join(" / ")],
         ["player", `${h.pos.x.toFixed(1)}, ${h.pos.z.toFixed(1)} ${playerRuntime.grounded ? "ground" : "air"}`],
@@ -407,6 +409,7 @@ function VbAthleteView({ athlete, color }: { athlete: VAthlete; color: string })
   const h = athlete.character.appearance.height;
   const half = Math.max(0.4, (h - 0.6) / 2);
   const glow = useRef(0);
+  const squeak = useMemo(() => new SqueakDetector(18, 0.7), []);
 
   useEffect(() => {
     athlete.body = body.current;
@@ -420,6 +423,7 @@ function VbAthleteView({ athlete, color }: { athlete: VAthlete; color: string })
     if (!g) return;
     g.position.set(athlete.pos.x, athlete.pos.y + athlete.airY, athlete.pos.z);
     g.rotation.y = athlete.yaw;
+    squeak.update(athlete.pos, dt, athlete.airY < 0.05, 0.8);
     glow.current += ((athlete.highlight ? 1 : 0) - glow.current) * Math.min(1, dt * 12);
     const k = glow.current;
     if (marker.current) {
@@ -449,6 +453,7 @@ function VbAthleteView({ athlete, color }: { athlete: VAthlete; color: string })
           <coneGeometry args={[0.09, 0.16, 3]} />
           <meshBasicMaterial color={color} toneMapped={false} transparent />
         </mesh>
+        <NameTag name={athlete.name} color={color} y={h + 0.66} />
       </group>
     </>
   );

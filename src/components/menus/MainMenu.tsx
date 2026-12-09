@@ -42,7 +42,7 @@ export function MainMenu() {
             Credits
           </MenuButton>
         </nav>
-        <div className="text-xs text-mist">Greybox build · gym & characters are placeholders</div>
+        <div className="text-xs text-mist">PE class · {CharacterRegistry.all().length} classmates</div>
       </div>
     </motion.div>
   );
