@@ -6,6 +6,8 @@ import { playerRuntime } from "@/game/player/playerRuntime";
 import { getMatch } from "@/stores/matchStore";
 import { getSettings } from "@/stores/settingsStore";
 import { getDebug } from "@/stores/debugStore";
+import { AbilityFx } from "@/game/effects/abilityFx";
+import { passiveMods } from "@/game/characters/passives";
 import type { HandballSim } from "./HandballSim";
 import type { Athlete, FlightInfo } from "./handballTypes";
 import { clamp, rand } from "./handballMath";
@@ -47,10 +49,10 @@ export const HANDBALL_ABILITIES: Record<HandballAbilityId, AbilityDef> = {
     name: "Turbo",
     glyph: "TU",
     tagline: "Catch me if you can.",
-    description: "5 s: +40% top speed, much quicker acceleration and free sprinting (no stamina used).",
-    cooldown: 20,
+    description: "6 s: +50% top speed, quicker acceleration and free sprinting. Defenders you run past are left standing.",
+    cooldown: 18,
     kind: "timed",
-    duration: 5,
+    duration: 6,
     color: "#7dff6a",
   },
   rocket: {
@@ -144,8 +146,7 @@ export const HANDBALL_ABILITIES: Record<HandballAbilityId, AbilityDef> = {
   },
 };
 
-/** AI players get (and use) their abilities too. Off for now: abilities are the human's edge. */
-export const AI_USES_ABILITIES = false;
+
 
 export const ABILITY_ORDER: HandballAbilityId[] = ["turbo", "rocket", "curve", "bulldozer", "blink", "skyhook", "magnet", "playmaker", "focus"];
 
@@ -191,12 +192,15 @@ const _w = new THREE.Vector3();
 export class AbilitySystem {
   constructor(private sim: HandballSim) {}
 
+  /** Turbo: defenders already left behind this activation. */
+  private beaten = new Set<Athlete>();
+
   /** Sky Hook: the armed jump has taken off. */
-  private skyFlying = false;
+  skyFlying = false;
 
   init() {
     for (const a of this.sim.athletes) {
-      if (a.role === "keeper" || (!a.isHuman && !AI_USES_ABILITIES)) {
+      if (a.role === "keeper" || (!a.isHuman && !getSettings().botAbilities)) {
         a.ability = null;
         continue;
       }
@@ -268,14 +272,16 @@ export class AbilitySystem {
     if (human) {
       CameraEffects.kickFov(5);
       CameraEffects.impulse(0.12);
-      getMatch().toast({ kind: "streak", title: s.def.name, subtitle: s.def.tagline });
+      AbilityFx.splash(s.def.id, s.def.name, s.def.tagline, s.def.color);
     } else if (near) {
       getMatch().toast({ kind: "info", title: `${a.name}: ${s.def.name}` });
     }
     a.abilityFlash = 1;
+    if (near) AbilityFx.burst(a.pos, s.def.color, human ? 1 : 0.8, true);
 
     switch (s.def.id) {
       case "turbo":
+        this.beaten.clear();
         if (human) {
           playerRuntime.staminaFree = true;
           CameraEffects.kickFov(8);
@@ -315,6 +321,19 @@ export class AbilitySystem {
   private whileActive(a: Athlete, s: AbilityState, dt: number) {
     const sim = this.sim;
     switch (s.def.id) {
+      case "turbo": {
+        // Slipstream: defenders you blow past lose a step (once each).
+        for (const o of sim.opponents(a)) {
+          if (o.role === "keeper" || o.isHuman || this.beaten.has(o)) continue;
+          if (Math.hypot(o.pos.x - a.pos.x, o.pos.z - a.pos.z) > 1.4) continue;
+          this.beaten.add(o);
+          o.stun = Math.max(o.stun, 0.6);
+          o.pose.action = "stagger";
+          o.pose.actionTime = 0;
+          AbilityFx.burst(o.pos, s.def.color, 0.4);
+        }
+        break;
+      }
       case "bulldozer": {
         // Knock defenders out of the way.
         for (const o of sim.opponents(a)) {
@@ -327,6 +346,7 @@ export class AbilitySystem {
             CameraEffects.impulse(0.35);
           } else {
             o.vel.set(_v.x * 6.5, 0, _v.z * 6.5);
+            AbilityFx.burst(o.pos, a.ability?.def.color ?? "#ffb02e", 0.45);
             o.stun = 1.1;
             o.pose.action = "stagger";
             o.pose.actionTime = 0;
@@ -358,6 +378,7 @@ export class AbilitySystem {
           // Waiting for the take-off: a normal jump becomes the sky jump.
           if (!playerRuntime.grounded && playerRuntime.velocity.y > 1 && playerRuntime.airTime < 0.12) {
             this.skyFlying = true;
+            AbilityFx.burst(a.pos, s.def.color, 1.1, true);
             s.armed = false;
             s.left = Math.max(s.left, 3.5);
             playerRuntime.launch = 7.6 * Math.sqrt(a.factors.jumping);
@@ -398,6 +419,7 @@ export class AbilitySystem {
       a.burst = 0.22;
       a.vel.set(dir.x * 18, 0, dir.z * 18);
     }
+    AbilityFx.burst(a.pos, a.ability?.def.color ?? "#b6f0ff", 0.6);
     // Defenders right next to you stumble.
     for (const o of sim.opponents(a)) {
       if (o.role === "keeper" || o.isHuman) continue;
@@ -412,7 +434,7 @@ export class AbilitySystem {
 
   // ---------------------------------------------------------------- hooks used by the sim
   speedFactor(a: Athlete) {
-    if (this.is(a, "turbo")) return 1.4;
+    if (this.is(a, "turbo")) return 1.5;
     if (this.is(a, "bulldozer")) return 1.15;
     return 1;
   }
@@ -426,7 +448,7 @@ export class AbilitySystem {
   }
 
   catchRadiusFactor(a: Athlete) {
-    return this.is(a, "magnet") ? 2.2 : 1;
+    return (this.is(a, "magnet") ? 2.2 : 1) * passiveMods(a.character).reach;
   }
 
   catchCertain(a: Athlete) {
@@ -434,7 +456,7 @@ export class AbilitySystem {
   }
 
   stealFactor(a: Athlete) {
-    return this.is(a, "magnet") ? 3 : 1;
+    return (this.is(a, "magnet") ? 3 : 1) * passiveMods(a.character).steal;
   }
 
   /** Modifies a pass before it is thrown. Returns the flight special (for visuals). */
@@ -454,6 +476,7 @@ export class AbilitySystem {
    */
   modifyShot(a: Athlete, from: THREE.Vector3, vel: THREE.Vector3, spin: THREE.Vector3): { special: FlightSpecial | null; magnusBoost: number; curveAimZ?: number } {
     const s = a.ability;
+    vel.multiplyScalar(passiveMods(a.character).power);
     let special: FlightSpecial | null = null;
     let magnusBoost = 1;
     let curveAimZ: number | undefined;
@@ -486,6 +509,10 @@ export class AbilitySystem {
       a.hotHand = 0;
       vel.multiplyScalar(1.15);
     }
+    if (special && (a.isHuman || a.pos.distanceTo(this.sim.human.pos) < 20)) {
+      const color = special === "hot" ? "#ffd23f" : HANDBALL_ABILITIES[special].color;
+      AbilityFx.burst(from, color, 0.7, special === "rocket" || special === "skyhook");
+    }
     return { special, magnusBoost, curveAimZ };
   }
 
@@ -513,6 +540,10 @@ export class AbilitySystem {
 
   /** Multiplier on the keeper's save probability for a flight. */
   saveFactor(f: FlightInfo) {
+    return this.specialSaveFactor(f) * passiveMods(f.thrower?.character).keeperSave;
+  }
+
+  private specialSaveFactor(f: FlightInfo) {
     switch (f.special) {
       case "rocket":
         return 0.4;
@@ -532,9 +563,10 @@ export class AbilitySystem {
   /** AI shots with a perfect-aim ability skip aim error. */
   aiAimFactor(a: Athlete) {
     const s = a.ability;
-    if (a.hotHand > 0) return 0.15;
-    if (s?.armed && (s.def.id === "focus" || s.def.id === "skyhook")) return 0.2;
-    return 1;
+    const p = passiveMods(a.character).aimError;
+    if (a.hotHand > 0) return 0.15 * p;
+    if (s?.armed && (s.def.id === "focus" || s.def.id === "skyhook")) return 0.2 * p;
+    return p;
   }
 
   // ---------------------------------------------------------------- AI usage

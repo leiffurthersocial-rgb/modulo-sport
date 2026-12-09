@@ -1,5 +1,6 @@
 "use client";
 
+import { AbilityScreenFx } from "./AbilityScreenFx";
 import { AnimatePresence, motion } from "motion/react";
 import { useMatch, type Toast } from "@/stores/matchStore";
 import { useApp } from "@/stores/appStore";
@@ -19,7 +20,7 @@ export function Hud({ touch }: { touch: boolean }) {
       <Toasts />
       <Crosshair />
       <BottomLeft />
-      <AbilityVignette />
+      <AbilityScreenFx />
       {!touch && <AbilityWidget />}
       {!touch && <ActionHints />}
     </div>
@@ -260,6 +261,32 @@ function ToastView({ t }: { t: Toast }) {
   );
 }
 
+/** Volleyball approach cue: a ring closes in on the crosshair; jump when it meets it. */
+function JumpCue() {
+  const cue = useMatch((s) => s.jumpCue);
+  if (cue === -1) return null;
+  const now = cue <= 0.06;
+  const r = 14 + Math.max(0, cue) * 40;
+  return (
+    <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+      <div
+        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px]"
+        style={{
+          width: r * 2,
+          height: r * 2,
+          borderColor: now ? "#ffffff" : "rgba(198,255,61,0.85)",
+          boxShadow: now ? "0 0 24px #c6ff3d" : undefined,
+        }}
+      />
+      {now && (
+        <div className="absolute left-1/2 top-8 -translate-x-1/2 text-lg font-black tracking-widest text-white drop-shadow-[0_0_8px_#c6ff3d]">
+          JUMP
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Crosshair() {
   const charge = useMatch((s) => s.charge);
   const hasBall = useMatch((s) => s.hasBall);
@@ -267,6 +294,7 @@ function Crosshair() {
   const c = 2 * Math.PI * r;
   return (
     <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+      <JumpCue />
       <div
         className={cx(
           "h-1.5 w-1.5 rounded-full",
@@ -371,22 +399,6 @@ function ActionHints() {
 }
 
 /** Tinted screen edges while the human's ability is active / armed. */
-function AbilityVignette() {
-  const color = useMatch((s) => s.abilityColor);
-  const left = useMatch((s) => s.abilityLeft);
-  const armed = useMatch((s) => s.abilityArmed);
-  const on = left > 0 || armed;
-  return (
-    <div
-      className="absolute inset-0 transition-opacity duration-300"
-      style={{
-        opacity: on ? (armed && left === 0 ? 0.55 : 0.85) : 0,
-        background: `radial-gradient(ellipse at center, transparent 55%, ${color}40 80%, ${color}90 100%)`,
-      }}
-    />
-  );
-}
-
 /** Desktop ability indicator: glyph in a charge ring, name and key. */
 function AbilityWidget() {
   const name = useMatch((s) => s.abilityName);

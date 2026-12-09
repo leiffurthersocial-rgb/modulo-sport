@@ -1,5 +1,6 @@
 "use client";
 
+import { AbilityBursts } from "@/game/effects/AbilityBursts";
 import { useHumanFactors } from "@/game/characters/useHumanFactors";
 import { useEffect, useMemo, useRef } from "react";
 import { NameTag } from "@/game/characters/NameTag";
@@ -153,6 +154,7 @@ export function VolleyballGame() {
       <Net sim={sim} />
       <VbBall sim={sim} />
       <LandingMarker sim={sim} />
+      <AbilityBursts />
       <AimMarker sim={sim} />
       {others.map((a) => (
         <VbAthleteView key={a.id} athlete={a} color={VB_TEAM_COLORS[a.team]} />
@@ -251,6 +253,7 @@ function specialColor(s: string | null) {
   if (s === "thunder") return VOLLEYBALL_ABILITIES.thunder.color;
   if (s === "float") return VOLLEYBALL_ABILITIES.float.color;
   if (s === "sky") return VOLLEYBALL_ABILITIES.skyspike.color;
+  if (s === "quick") return VOLLEYBALL_ABILITIES.turbo.color;
   return "#ffd23f";
 }
 

@@ -76,6 +76,8 @@ interface MatchState {
   possession: -1 | 0 | 1;
   hasBall: boolean;
   charge: number;
+  /** Volleyball: seconds until the player should jump for the attack (-1 = no cue). */
+  jumpCue: number;
   stamina: number;
   carryRule: "casual" | "off";
   nearBall: boolean;
@@ -93,6 +95,12 @@ interface MatchState {
   abilityArmed: boolean;
   /** What the armed ability is waiting for. */
   abilityArmedHint: string;
+  /** Ability id of the player's ability (for the screen effects). */
+  abilityId: string;
+  /** The player is in an ability's sky jump. */
+  abilityFlying: boolean;
+  /** Last ability activation splash (seq changes on every activation). */
+  abilityFx: { seq: number; name: string; tagline: string; color: string; style: string } | null;
   /** Sport-specific key hints (desktop) — overrides the default handball hints. */
   customHints: Array<[string, string]> | null;
   /** Sport-specific labels for the two big touch buttons. */
@@ -123,6 +131,7 @@ const initial = () => ({
   possession: -1 as -1 | 0 | 1,
   hasBall: false,
   charge: 0,
+  jumpCue: -1,
   stamina: 1,
   carryRule: "casual" as const,
   nearBall: false,
@@ -136,6 +145,9 @@ const initial = () => ({
   abilityLeft: 0,
   abilityArmed: false,
   abilityArmedHint: "",
+  abilityId: "",
+  abilityFlying: false,
+  abilityFx: null as { seq: number; name: string; tagline: string; color: string; style: string } | null,
   customHints: null as Array<[string, string]> | null,
   actionLabels: null as { primary: string; pass: string; jump?: string } | null,
   lineups: null as [string[], string[]] | null,

@@ -13,13 +13,13 @@ export interface VolleyballAbilityDef extends BaseAbilityDef {
 export const VOLLEYBALL_ABILITIES: Record<VolleyballAbilityId, VolleyballAbilityDef> = {
   turbo: {
     id: "turbo",
-    name: "Turbo",
-    glyph: "TU",
-    tagline: "Get to every ball.",
-    description: "5 s: +45% movement speed and much quicker acceleration, so you reach balls you never could.",
+    name: "Lightning",
+    glyph: "LQ",
+    tagline: "Fastest attack in the gym.",
+    description: "7 s: +60% speed and free sprinting, and your setter plays you a lightning-fast quick. Your next spike is always perfectly timed, faster and can't be blocked.",
     cooldown: 18,
     kind: "timed",
-    duration: 5,
+    duration: 7,
     color: "#7dff6a",
   },
   thunder: {

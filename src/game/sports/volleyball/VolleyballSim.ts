@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { passiveMods } from "@/game/characters/passives";
 import { captainTeamNames, lineups } from "../teamNames";
 import type { RapierRigidBody } from "@react-three/rapier";
 import { InputManager } from "@/game/core/InputManager";
@@ -9,6 +10,7 @@ import { CharacterRegistry, attributeFactors, errorScale } from "@/game/characte
 import { createPose, type AvatarPose } from "@/game/characters/CharacterAvatar";
 import type { CharacterDefinition } from "@/game/characters/characterTypes";
 import { getMatch, type MatchResult } from "@/stores/matchStore";
+import { AbilityFx } from "@/game/effects/abilityFx";
 import { getSettings } from "@/stores/settingsStore";
 import { getDebug } from "@/stores/debugStore";
 import { roster } from "@/data/characters/roster";
@@ -17,7 +19,7 @@ import { AbilityState } from "../handball/handballAbilities";
 import { fpHands, handsPlay } from "@/game/player/fpHands";
 import { angleDiff, clamp, rand, yawTowards } from "../handball/handballMath";
 import { VB_COURT } from "./index";
-import { volleyballAbilityFor, type VolleyballAbilityDef, type VolleyballAbilityId } from "./volleyballAbilities";
+import { VOLLEYBALL_ABILITIES, volleyballAbilityFor, type VolleyballAbilityDef, type VolleyballAbilityId } from "./volleyballAbilities";
 
 /**
  * Volleyball simulation (pure TS, no React).
@@ -33,6 +35,19 @@ export type VPhase = "countdown" | "serve" | "rally" | "point" | "ended";
 
 /** Jump-timing quality at or above which a spike counts as perfect. */
 const PERFECT_TIMING = 0.78;
+
+function specialColor(s: string | null) {
+  if (s === "thunder") return VOLLEYBALL_ABILITIES.thunder.color;
+  if (s === "float") return VOLLEYBALL_ABILITIES.float.color;
+  if (s === "sky") return VOLLEYBALL_ABILITIES.skyspike.color;
+  if (s === "quick") return VOLLEYBALL_ABILITIES.turbo.color;
+  return "#ffd23f";
+}
+/** The player's jump in volleyball (matches VolleyballGame's PlayerController: jumpScale 1.2, gravity 19). */
+const JUMP_V0 = 5.6 * 1.2;
+const PLAYER_G = 19;
+/** Horizontal speed at take-off that counts as a full approach run. */
+const FULL_APPROACH = 5.5;
 export const VB_TEAM_NAMES: [string, string] = ["Lime", "Orange"];
 export const VB_TEAM_COLORS: [string, string] = ["#c6ff3d", "#ff7a2f"];
 
@@ -94,7 +109,7 @@ interface VBall {
   /** Lateral wobble acceleration (Knuckle Float). */
   wobble: number;
   wobblePhase: number;
-  special: "thunder" | "float" | "hot" | "sky" | null;
+  special: "thunder" | "float" | "hot" | "sky" | "quick" | null;
   /** Attack aimed off the blocker's hands so it flies out ("tooling" the block). */
   tool: boolean;
   lastHitter: VAthlete | null;
@@ -190,6 +205,8 @@ export class VolleyballSim {
   /** Cached predicted path (for AI + landing marker). */
   path: THREE.Vector3[] = [];
   pathTimes: number[] = [];
+  /** Sim time the cached path was computed at (pathTimes are relative to it). */
+  pathT0 = 0;
   landing: THREE.Vector3 | null = null;
   private pathTimer = 0;
   private pathHit = -1;
@@ -277,7 +294,7 @@ export class VolleyballSim {
       team,
       isHuman,
       character,
-      factors: attributeFactors(character.attributes),
+      factors: attributeFactors(character.attributes, passiveMods(character)),
       pos: new THREE.Vector3(),
       vel: new THREE.Vector3(),
       yaw: 0,
@@ -292,7 +309,10 @@ export class VolleyballSim {
       hitCooldown: 0,
       reaction: 0,
       phase: Math.random() * 10,
-      ability: isHuman ? new AbilityState(volleyballAbilityFor(character.abilities, Math.max(0, idx)), 0.6) : null,
+      ability:
+        isHuman || getSettings().botAbilities
+          ? new AbilityState(volleyballAbilityFor(character.abilities, Math.max(0, idx)), isHuman ? 0.6 : rand(0.15, 0.55))
+          : null,
       abilityFlash: 0,
       hotHand: 0,
       highlight: false,
@@ -491,6 +511,7 @@ export class VolleyballSim {
   private pointTo(team: VTeam, reason: string, credit?: { a: VAthlete | null; stat: keyof VStats } | null) {
     if (this.phase !== "rally" && this.phase !== "serve") return;
     const b = this.ball;
+    if (b.special && b.lastTeam === team) AbilityFx.burst({ x: b.pos.x, y: 0, z: b.pos.z }, specialColor(b.special), 1.5, true);
     b.inPlay = false;
     this.phase = "point";
     this.phaseTimer = 2.2;
@@ -579,6 +600,7 @@ export class VolleyballSim {
         break;
     }
 
+    this.trackTakeoff();
     if (this.phase !== "countdown") this.humanInput(dt);
     this.updateAimPreview(realDt);
     if (!getDebug().aiFrozen) this.updateAI(dt);
@@ -593,7 +615,7 @@ export class VolleyballSim {
     h.vel.copy(playerRuntime.velocity);
     h.yaw = playerRuntime.yaw;
     playerRuntime.frozen = this.phase === "countdown" || (this.phase === "serve" && this.server === h);
-    playerRuntime.speedMultiplier = this.abilityActive(h, "turbo") ? 1.45 : 1;
+    playerRuntime.speedMultiplier = this.abilityActive(h, "turbo") ? 1.6 : 1;
     playerRuntime.staminaFree = this.abilityActive(h, "turbo");
   }
 
@@ -780,6 +802,7 @@ export class VolleyballSim {
     b.lastWasBlock = block;
     b.intended = opts.intended ?? null;
     b.special = opts.special ?? null;
+    if (b.special) AbilityFx.burst(a.pos, specialColor(b.special), b.special === "float" ? 0.6 : 0.9, b.special !== "float");
     b.tool = opts.tool ?? false;
     b.wobble = opts.wobble ?? 0;
     b.wobblePhase = rand(0, 6);
@@ -882,7 +905,7 @@ export class VolleyballSim {
 
   // ---------------------------------------------------------------- human
   private humanReach() {
-    let r = 1.35;
+    let r = 1.35 * passiveMods(this.human.character).reach;
     if (this.abilityActive(this.human, "magnet")) r = 2.0;
     return r;
   }
@@ -1017,10 +1040,15 @@ export class VolleyballSim {
       } else if (spike) {
         // Sky Spike: hanging in the air makes the timing forgiving.
         if (this.skyJump) charge = Math.max(charge, 0.85);
-        let sp = THREE.MathUtils.lerp(11, 21.5, Math.pow(charge, 1.3)) * h.factors.shooting;
+        // Lightning: the quick attack is always on time.
+        const quick = this.abilityActive(h, "turbo");
+        if (quick) charge = Math.max(charge, 0.9);
+        let sp = THREE.MathUtils.lerp(11, 21.5, Math.pow(charge, 1.3)) * h.factors.shooting * passiveMods(h.character).power;
+        // A full approach run adds up to 12% power (a standing jump spike is weaker).
+        sp *= 1 + 0.12 * this.approach();
         if (!dry && charge < 0.8) {
           // Mistimed: the contact is off-centre and the ball sprays.
-          const err = (0.8 - charge) * 2.2 * errorScale(h.factors.shooting);
+          const err = (0.8 - charge) * 2.2 * errorScale(h.factors.shooting) * passiveMods(h.character).aimError;
           target.x += rand(-err, err) * 0.6;
           target.z += rand(-err, err);
         }
@@ -1036,6 +1064,10 @@ export class VolleyballSim {
         if (!plan.special && this.skyJump) {
           sp *= 1.25;
           plan.special = "sky";
+        }
+        if (!plan.special && quick) {
+          sp *= 1.15;
+          plan.special = "quick";
         }
         plan.vel = this.spikeVelocity(from, target, sp);
         plan.kind = "spike";
@@ -1071,11 +1103,12 @@ export class VolleyballSim {
       to.y = set ? 2.6 : 2.4;
     }
     if (!dry && !perfect) {
-      const err = 0.21 * errorScale(h.factors.passing);
+      // Clean contact (ball right on the platform / hands) = accurate; edge of reach = wild.
+      const err = 0.21 * errorScale(h.factors.passing) * THREE.MathUtils.lerp(2.2, 0.5, charge) * passiveMods(h.character).passError;
       to.x += rand(-err, err);
       to.z += rand(-err, err);
     }
-    const apex = Math.max(THREE.MathUtils.lerp(3.4, 5.4, charge), from.y + 0.9);
+    const apex = Math.max(set ? 4.4 : 4.6, from.y + 0.9);
     plan.vel = this.arcVelocity(from, to, apex);
     plan.kind = set ? "set" : "pass";
     plan.intended = mate;
@@ -1091,14 +1124,20 @@ export class VolleyballSim {
     const plan = this.planHit(button, charge, b.pos.clone(), false);
     if (plan.ability) this.consumeArmed(h);
     if (plan.special === "sky") this.consumeArmed(h);
+    if (plan.special === "quick" && h.ability) {
+      h.ability.left = 0; // the quick is the payoff: Lightning ends with it
+      getMatch().toast({ kind: "streak", title: "Lightning quick!" });
+    }
     if (plan.special === "hot") h.hotHand = 0;
     const ok = this.touch(h, plan.kind, plan.vel, { special: plan.special, wobble: plan.wobble, intended: plan.intended });
     if (ok && plan.kind === "spike" && this.cfg.modeId === "spike-practice") this.practice.attempts++;
     if (ok && plan.kind === "spike") {
+      const run = this.approach();
       if (charge >= PERFECT_TIMING) {
-        CameraEffects.impulse(0.14);
+        CameraEffects.impulse(0.14 + run * 0.1);
+        CameraEffects.forceSlow(0.2, 0.09); // hit-stop: feel the contact
         AudioManager.play("impact", 1, b.pos);
-        getMatch().toast({ kind: "streak", title: "Perfect timing!" });
+        getMatch().toast({ kind: "streak", title: "Perfect timing!", subtitle: run > 0.7 ? "Full approach: maximum power" : run < 0.3 ? "Run into your jump for even more power" : undefined });
       } else if (charge < 0.45) {
         const jumpOff = this.jumpTiming() < this.contactQuality();
         getMatch().toast({
@@ -1174,7 +1213,7 @@ export class VolleyballSim {
         st.prevD = Infinity;
       }
       if (st.held) {
-        st.charge = btn === "hit" ? this.hitTiming() : Math.min(1, st.charge + dt / 0.75);
+        st.charge = btn === "hit" ? this.hitTiming() : this.passQuality();
         st.heldTime += dt;
         const canHit = this.humanCanHit();
         const d = canHit ? this.humanContactDistance() : Infinity;
@@ -1201,7 +1240,7 @@ export class VolleyballSim {
       }
       if (st.buffer > this.time && this.humanCanHit()) {
         st.buffer = 0;
-        this.executeHit(btn, btn === "hit" ? this.hitTiming() : st.bufCharge);
+        this.executeHit(btn, btn === "hit" ? this.hitTiming() : this.passQuality());
       }
     }
   }
@@ -1212,16 +1251,64 @@ export class VolleyballSim {
    */
   hitTiming(): number {
     // Standing hits: only how cleanly you meet the ball counts.
-    if (playerRuntime.grounded) return this.contactQuality();
+    const bonus = passiveMods(this.human.character).timing;
+    if (playerRuntime.grounded) return Math.min(1, this.contactQuality() + bonus);
     const jump = this.jumpTiming();
     const contact = this.contactQuality();
     // Both matter: a blend, but neither may be badly off.
-    return Math.min(jump * 0.6 + contact * 0.4, jump + 0.25, contact + 0.25);
+    return Math.min(1, Math.min(jump * 0.6 + contact * 0.4, jump + 0.25, contact + 0.25) + bonus);
+  }
+
+  /** Pass quality: how close the ball is to where a bump / set is played. */
+  private passQuality() {
+    const h = this.human;
+    const b = this.ball;
+    const d = Math.abs(b.pos.y - this.idealContactY("pass"));
+    const flat = Math.hypot(b.pos.x - h.pos.x, b.pos.z - h.pos.z);
+    return clamp(1 - Math.max(0, d - 0.25) / 1.2 - Math.max(0, flat - 0.5) / 1.4, 0, 1);
   }
 
   /** 1 at the top of the jump, less while still rising or already falling. */
   private jumpTiming() {
-    return clamp(1 - Math.abs(playerRuntime.velocity.y) / 7, 0, 1);
+    const v0 = JUMP_V0 * Math.sqrt(this.human.factors.jumping);
+    return clamp(1 - Math.pow(Math.abs(playerRuntime.velocity.y) / v0, 1.5), 0, 1);
+  }
+
+  /** Take-off: remember how fast the player was running into the jump. */
+  private wasGrounded = true;
+  private takeoffSpeed = 0;
+  private trackTakeoff() {
+    const g = playerRuntime.grounded;
+    if (this.wasGrounded && !g) this.takeoffSpeed = Math.hypot(playerRuntime.velocity.x, playerRuntime.velocity.z);
+    if (g) this.takeoffSpeed = 0;
+    this.wasGrounded = g;
+  }
+
+  /** 0–1: how much of a run-up the current jump had. */
+  private approach() {
+    return clamp(this.takeoffSpeed / FULL_APPROACH, 0, 1);
+  }
+
+  /**
+   * Seconds until the player should jump to meet the ball at the top of the
+   * jump, or null when there's no attack coming to them.
+   */
+  jumpCue(): number | null {
+    const h = this.human;
+    const b = this.ball;
+    if (this.phase !== "rally" || !b.inPlay || b.held || !playerRuntime.grounded) return null;
+    const practice = this.cfg.modeId === "spike-practice";
+    const ours = b.touchTeam === h.team && (b.lastKind === "set" || b.touches >= 2 || this.solo(h.team) || practice);
+    if (!ours || b.lastHitter === h) return null;
+    const v0 = JUMP_V0 * Math.sqrt(h.factors.jumping);
+    const tApex = v0 / PLAYER_G;
+    const apexH = (v0 * v0) / (2 * PLAYER_G);
+    const handY = h.pos.y + playerRuntime.eyeHeight + 0.5 + apexH;
+    if (handY < this.netTop + 0.05) return null;
+    const cp = this.contactPoint(h.team, handY);
+    if (!cp || cp.p.y < handY - 0.3) return null;
+    if (Math.abs(cp.p.x) > 4.5 || Math.hypot(cp.p.x - h.pos.x, cp.p.z - h.pos.z) > 2.2) return null;
+    return cp.t + this.pathT0 - this.time - tApex;
   }
 
   /** 1 when the ball is right at the hitting hand (above the head, slightly in front), 0 at the edge of reach. */
@@ -1340,7 +1427,7 @@ export class VolleyballSim {
     const b = this.ball;
     if (!b.inPlay || b.lastTeam === a.team || b.lastTeam === null) return;
     if (b.lastKind !== "spike" && b.lastKind !== "attack") return;
-    if (b.special === "thunder" || b.special === "hot" || b.special === "sky") return; // unblockable
+    if (b.special === "thunder" || b.special === "hot" || b.special === "sky" || b.special === "quick") return; // unblockable
     const s = this.side(a.team);
     if (Math.abs(a.pos.x) > 1.3 || b.pos.x * s < -0.6 || b.pos.x * s > 0.6) return;
     const wall = this.abilityActive(a, "wall");
@@ -1352,7 +1439,7 @@ export class VolleyballSim {
     const dz = Math.abs(b.pos.z - a.pos.z);
     const dy = b.pos.y - handsY;
     if (dz > reach || dy > (wall ? 0.9 : 0.35) || dy < -0.9) return;
-    if (!a.isHuman && Math.random() > this.sk(a).block) {
+    if (!a.isHuman && !wall && Math.random() > this.sk(a).block) {
       a.hitCooldown = 1; // missed the timing
       return;
     }
@@ -1371,6 +1458,7 @@ export class VolleyballSim {
       ? new THREE.Vector3(other * 1.2, -7, rand(-0.6, 0.6))
       : new THREE.Vector3(other * Math.max(2, Math.abs(b.vel.x) * 0.35), -Math.abs(b.vel.y) * 0.4 - 2, b.vel.z * 0.3 + rand(-1, 1));
     b.pos.x = other * 0.2;
+    if (wall) AbilityFx.burst({ x: a.pos.x, y: 0, z: b.pos.z }, VOLLEYBALL_ABILITIES.wall.color, 1.3, true);
     this.touch(a, "block", vel);
     a.stats.blocks += 0; // counted when it lands (stuff block)
     AudioManager.play("impact", 0.8, b.pos);
@@ -1398,10 +1486,11 @@ export class VolleyballSim {
       a.hotHand = Math.max(0, a.hotHand - dt);
       a.hitCooldown = Math.max(0, a.hitCooldown - dt);
     }
+    const live = this.phase === "rally" || this.phase === "serve";
+    for (const a of this.athletes) if (!a.isHuman && a.ability) this.updateAiAbility(a, dt, live);
     const h = this.human;
     const s = h.ability;
     if (!s) return;
-    const live = this.phase === "rally" || this.phase === "serve";
     if (s.left > 0) {
       s.left = Math.max(0, s.left - (s.def.id === "focus" ? realDt : dt));
       if (s.left === 0) {
@@ -1428,6 +1517,85 @@ export class VolleyballSim {
     }
   }
 
+  // ---------------------------------------------------------------- AI abilities (Settings → Bot abilities)
+  private updateAiAbility(a: VAthlete, dt: number, live: boolean) {
+    const s = a.ability!;
+    if (s.left > 0) {
+      s.left = Math.max(0, s.left - dt);
+      if (s.left === 0) s.armed = false;
+      if (s.def.id === "dive" && s.armed && this.phase === "rally") this.tryPancake(a);
+      return;
+    }
+    if (!live) return;
+    s.charge = Math.min(1, s.charge + dt / (s.def.cooldown * 1.35));
+    if (!s.ready || Math.random() > 0.04) return;
+    const b = this.ball;
+    const ours = b.inPlay && b.touchTeam === a.team;
+    const theirs = b.inPlay && b.touchTeam !== a.team && b.touchTeam !== null;
+    const serving = this.phase === "serve" && this.server === a;
+    let go = false;
+    switch (s.def.id) {
+      case "thunder":
+      case "float":
+        go = serving || (ours && a.front && a.role !== "setter");
+        break;
+      case "turbo":
+      case "skyspike":
+      case "focus":
+        go = ours && b.touches <= 1 && a.front && a.role !== "setter";
+        break;
+      case "perfectset":
+        go = ours && b.touches <= 1 && a.role === "setter";
+        break;
+      case "wall":
+        go = theirs && b.touches >= 1 && a.front && Math.abs(a.pos.x) < 2.5;
+        break;
+      case "dive":
+      case "magnet":
+        go = theirs;
+        break;
+    }
+    if (go) this.activateAi(a);
+  }
+
+  private activateAi(a: VAthlete) {
+    const s = a.ability!;
+    s.charge = 0;
+    s.armed = s.def.kind === "armed";
+    s.left = s.def.kind === "instant" ? 0 : s.def.duration;
+    a.abilityFlash = 1;
+    if (s.def.id === "focus") a.hotHand = 4; // AI Focus: a perfectly placed next attack
+    if (a.pos.distanceTo(this.human.pos) < 16) {
+      AudioManager.play("impact", 0.3, a.pos);
+      AbilityFx.burst(a.pos, s.def.color, 0.8, true);
+      getMatch().toast({ kind: a.team === this.human.team ? "info" : "warning", title: `${a.name}: ${s.def.name}` });
+    }
+  }
+
+  /** Special for an AI attack from an armed / active ability (consumes it). */
+  private aiAttackSpecial(a: VAthlete): { special: VBall["special"]; speed: number; wobble: number } {
+    const s = a.ability;
+    const none = { special: null, speed: 1, wobble: 0 };
+    if (!s || !(s.armed || s.active)) return none;
+    const use = (special: VBall["special"], speed: number, wobble = 0) => {
+      s.armed = false;
+      s.left = 0;
+      a.abilityFlash = 1;
+      return { special, speed, wobble };
+    };
+    switch (s.def.id) {
+      case "thunder":
+        return s.armed ? use("thunder", 1.3) : none;
+      case "float":
+        return s.armed ? use("float", 1, 3.2) : none;
+      case "skyspike":
+        return s.armed ? use("sky", 1.25) : none;
+      case "turbo":
+        return use("quick", 1.15);
+    }
+    return none;
+  }
+
   /** Sky Spike: the first jump while armed becomes a huge, floaty one. */
   private skyJump = false;
 
@@ -1435,6 +1603,7 @@ export class VolleyballSim {
     const h = this.human;
     if (!this.skyJump && s.def.id === "skyspike" && s.armed && !playerRuntime.grounded && playerRuntime.velocity.y > 1 && playerRuntime.airTime < 0.12) {
       this.skyJump = true;
+      AbilityFx.burst(h.pos, s.def.color, 1.1, true);
       playerRuntime.launch = 7.6 * Math.sqrt(h.factors.jumping);
       playerRuntime.gravityScale = 0.42;
       h.abilityFlash = 1;
@@ -1470,6 +1639,14 @@ export class VolleyballSim {
     const vel = this.arcVelocity(b.pos.clone().setY(Math.max(b.pos.y, BALL_R + 0.05)), to, 4.6);
     if (!this.touch(h, "pass", vel, {})) return;
     this.consumeArmed(h);
+    if (!h.isHuman) {
+      h.pos.set(b.pos.x - (dx / (d || 1)) * 0.6, 0, b.pos.z - (dz / (d || 1)) * 0.6);
+      if (h.pos.distanceTo(this.human.pos) < 18) {
+        AbilityFx.burst(b.pos, VOLLEYBALL_ABILITIES.dive.color, 1, true);
+        getMatch().toast({ kind: "info", title: `${h.name}: Pancake!` });
+      }
+      return;
+    }
     if (d > 0.4) {
       const speed = Math.max(0, d - 0.6) / 0.22;
       playerRuntime.dash.set((dx / d) * speed, 0.22, (dz / d) * speed);
@@ -1479,6 +1656,7 @@ export class VolleyballSim {
     CameraEffects.impulse(0.2);
     AudioManager.play("impact", 0.7, b.pos);
     getMatch().toast({ kind: "streak", title: "Pancake!", subtitle: "Saved off the floor" });
+    AbilityFx.burst(b.pos, VOLLEYBALL_ABILITIES.dive.color, 1.2, true);
   }
 
   activate(a: VAthlete) {
@@ -1492,7 +1670,9 @@ export class VolleyballSim {
     CameraEffects.kickFov(5);
     CameraEffects.impulse(0.12);
     const awayFromNet = s.def.id === "wall" && Math.abs(a.pos.x) > 1.6;
-    getMatch().toast({ kind: "streak", title: s.def.name, subtitle: awayFromNet ? "Get to the net: it only blocks there" : s.def.tagline });
+    if (awayFromNet) getMatch().toast({ kind: "warning", title: s.def.name, subtitle: "Get to the net: it only blocks there" });
+    AbilityFx.splash(s.def.id, s.def.name, s.def.tagline, s.def.color);
+    AbilityFx.burst(a.pos, s.def.color, 1, true);
     switch (s.def.id) {
       case "focus":
         CameraEffects.forceSlow(0.33, s.def.duration);
@@ -1543,6 +1723,7 @@ export class VolleyballSim {
     }
     this.path = pts;
     this.pathTimes = times;
+    this.pathT0 = this.time;
     this.assignReceivers();
   }
 
@@ -1611,7 +1792,7 @@ export class VolleyballSim {
       this.aiMove(a, dt);
       // Contact
       if (b.inPlay && !b.held && a.hitCooldown === 0 && (this.phase === "rally")) this.aiTryHit(a);
-      if (b.inPlay && a.airY > 0.15) this.tryBlock(a);
+      if (b.inPlay && (a.airY > 0.15 || this.abilityActive(a, "wall"))) this.tryBlock(a);
     }
     // AI server
     if (this.phase === "serve" && this.server !== this.human && b.held === this.server) {
@@ -1700,7 +1881,7 @@ export class VolleyballSim {
     } else {
       const to = _v.copy(a.target).sub(a.pos).setY(0);
       const d = to.length();
-      const max = (d > 0.05 ? Math.min(this.sk(a).move * a.factors.speed, d * 4) : 0) * (this.phase === "point" ? 0.4 : 1);
+      const max = (d > 0.05 ? Math.min(this.sk(a).move * a.factors.speed * (this.abilityActive(a, "turbo") ? 1.45 : 1), d * 4) : 0) * (this.phase === "point" ? 0.4 : 1);
       if (d > 1e-4) to.multiplyScalar(max / d);
       // Separation
       for (const o of this.athletes) {
@@ -1778,6 +1959,8 @@ export class VolleyballSim {
     let shank = this.sk(a).shank;
     if (b.special === "thunder") shank += 0.3;
     if (b.special === "float") shank += 0.25;
+    if (b.special === "quick") shank += 0.2;
+    if (this.abilityActive(a, "magnet")) shank = 0;
     if (b.lastTeam === opp && Math.random() < shank) {
       const wild = new THREE.Vector3(rand(-4, 4) + s * 2, rand(2, 6), rand(-5, 5));
       this.touch(a, "pass", wild);
@@ -1809,7 +1992,7 @@ export class VolleyballSim {
     const spot = this.solo(a.team)
       ? new THREE.Vector3(s * clamp(Math.abs(a.pos.x) - 1.5, 1.5, 6), 2.3, clamp(a.pos.z, -3, 3))
       : new THREE.Vector3(s * 1.5, 2.3, setter ? clamp(setter.home.z, -3, 3) : 0);
-    const e = this.sk(a).passError;
+    const e = this.sk(a).passError * passiveMods(a.character).passError;
     spot.x += rand(-e, e) * 0.6;
     spot.z += rand(-e, e);
     this.touch(a, "pass", this.arcVelocity(b.pos, spot, Math.max(4, b.pos.y + 1.3)), { intended: setter });
@@ -1824,7 +2007,8 @@ export class VolleyballSim {
     let attacker: VAthlete | null = null;
     const humanMate = h.team === a.team && h !== a;
     const humanClose = Math.abs(h.pos.x) < 5.5 && Math.abs(h.pos.z) < 5.5;
-    if (humanMate && humanClose && (this.callUntil > this.time || Math.random() < 0.6)) attacker = h;
+    const lightning = this.abilityActive(h, "turbo");
+    if (humanMate && humanClose && (this.callUntil > this.time || lightning || Math.random() < 0.6)) attacker = h;
     if (!attacker) {
       const ai = mates.filter((m) => !m.isHuman);
       const hitters = ai.filter((m) => m.role === "hitter" || m.front);
@@ -1833,8 +2017,10 @@ export class VolleyballSim {
     }
     if (!attacker && this.solo(a.team)) attacker = a;
     if (!attacker) return this.aiAttack(a);
-    const perfect = attacker.isHuman && (this.abilityActive(h, "perfectset") || this.callUntil > this.time);
-    const e = perfect ? 0.1 : this.sk(a).passError * 0.5;
+    const aiPerfect = this.abilityActive(a, "perfectset");
+    if (aiPerfect && !attacker.isHuman) attacker.hotHand = 6;
+    const perfect = aiPerfect || (attacker.isHuman && (this.abilityActive(h, "perfectset") || this.callUntil > this.time));
+    const e = perfect ? 0.1 : this.sk(a).passError * 0.5 * passiveMods(a.character).passError;
     const z = clamp(attacker.isHuman ? attacker.pos.z : attacker.pos.z, -3.6, 3.6);
     const spot = new THREE.Vector3(s * (attacker.isHuman ? clamp(Math.abs(attacker.pos.x) * 0.6, 0.8, 1.6) : 1.0), 2.7, z);
     spot.x += rand(-e, e) * 0.5;
@@ -1843,7 +2029,9 @@ export class VolleyballSim {
       this.callUntil = 0;
       if (this.abilityActive(h, "perfectset")) h.hotHand = 6;
     }
-    this.touch(a, "set", this.arcVelocity(b.pos, spot, 4.6), { intended: attacker });
+    // Lightning: a low, fast quick set instead of a high ball.
+    const quickSet = attacker.isHuman && lightning;
+    this.touch(a, "set", this.arcVelocity(b.pos, spot, quickSet ? 3.6 : 4.6), { intended: attacker });
     if (!attacker.isHuman) attacker.target.set(spot.x + s * 0.3, 0, spot.z);
   }
 
@@ -1865,24 +2053,27 @@ export class VolleyballSim {
     }
     const canSpike = a.airY > 0.2 && b.pos.y > this.netTop && Math.abs(b.pos.x) < 4;
     const hot = a.hotHand > 0;
-    const blocker = canSpike && !hot ? this.raisedBlocker(opp, b.pos) : null;
+    const armedAttack = !!a.ability && (a.ability.armed || a.ability.active) && ["thunder", "skyspike", "turbo"].includes(a.ability.def.id);
+    const blocker = canSpike && !hot && !armedAttack ? this.raisedBlocker(opp, b.pos) : null;
     if (blocker && Math.random() < this.sk(a).beatBlock) {
       this.answerBlock(a, blocker);
       return;
     }
     if (canSpike) {
-      const err = hot ? 0 : this.sk(a).spikeError;
+      const fx = this.aiAttackSpecial(a);
+      const err = hot || fx.special ? 0 : this.sk(a).spikeError * passiveMods(a.character).aimError;
       if (Math.random() < err) {
         // Error: long or into the net.
         best.x += os * rand(1.5, 3);
         best.z += rand(-2, 2);
       }
-      let sp = rand(this.sk(a).spikeSpeed[0], this.sk(a).spikeSpeed[1]) * a.factors.shooting;
+      let sp = rand(this.sk(a).spikeSpeed[0], this.sk(a).spikeSpeed[1]) * a.factors.shooting * passiveMods(a.character).power;
       if (hot) sp *= 1.25;
-      const vel = Math.random() < this.sk(a).spikeError * 0.5 ? this.driveVelocity(b.pos, best, sp) : this.spikeVelocity(b.pos, best, sp);
+      sp *= fx.speed;
+      const vel = !fx.special && Math.random() < this.sk(a).spikeError * 0.5 ? this.driveVelocity(b.pos, best, sp) : this.spikeVelocity(b.pos, best, sp);
       if (vel.y > 1.5) vel.y = 1.5;
       a.hotHand = 0;
-      this.touch(a, "spike", vel, { special: hot ? "hot" : null });
+      this.touch(a, "spike", vel, { special: fx.special ?? (hot ? "hot" : null), wobble: fx.wobble });
     } else {
       this.touch(a, "over", this.arcVelocity(b.pos, best, Math.max(this.netTop + 1.8, b.pos.y + 1)));
     }
@@ -1935,8 +2126,19 @@ export class VolleyballSim {
       if (Math.random() < 0.6) target.x = os * rand(9.5, 10.5);
       else target.z = Math.sign(target.z || 1) * rand(4.8, 5.6);
     }
-    const vel = Math.random() < 0.5 ? this.arcVelocity(b.pos, target, this.netTop + rand(2.2, 3.6)) : this.serveDrive(b.pos, target, rand(11, 14.5));
-    this.touch(a, "serve", vel);
+    const ab = a.ability;
+    const thunder = !!ab?.armed && ab.def.id === "thunder";
+    const float = !!ab?.armed && ab.def.id === "float";
+    if ((thunder || float) && ab) {
+      ab.armed = false;
+      ab.left = 0;
+    }
+    const vel = thunder
+      ? this.serveDrive(b.pos, target, rand(15, 17.5))
+      : Math.random() < 0.5 && !float
+        ? this.arcVelocity(b.pos, target, this.netTop + rand(2.2, 3.6))
+        : this.serveDrive(b.pos, target, rand(11, 14.5));
+    this.touch(a, "serve", vel, { special: thunder ? "thunder" : float ? "float" : null, wobble: float ? 4 : 0 });
     this.phase = "rally";
   }
 
@@ -2149,6 +2351,10 @@ export class VolleyballSim {
     const ab = h.ability;
     m.patch({
       charge: Math.round(this.humanCharge * 40) / 40,
+      jumpCue: (() => {
+        const c = this.jumpCue();
+        return c === null || c > 1.2 || c < -0.25 ? -1 : Math.round(c * 50) / 50;
+      })(),
       nearBall: canHit,
       hasBall: serving,
     });
@@ -2163,6 +2369,8 @@ export class VolleyballSim {
         abilityLeft: ab.active && ab.def.duration > 0 ? Math.ceil((ab.left / ab.def.duration) * 50) / 50 : 0,
         abilityArmed: ab.armed,
         abilityArmedHint: ab.def.armedHint ?? "",
+        abilityId: ab.def.id,
+        abilityFlying: this.skyJump && !playerRuntime.grounded,
       });
     }
     this.uiTimer += dt;
@@ -2176,7 +2384,7 @@ export class VolleyballSim {
       : preview && preview.kind !== "serve"
         ? [
             ["Release", preview.net ? "Into the net!" : preview.label],
-            preview.kind === "hit" ? ["Timing", "Meet the ball at the top of your jump"] : ["Hold", "More power / higher"],
+            preview.kind === "hit" ? ["Timing", "Meet the ball at the top of your jump"] : ["Contact", "Play it at the right height, close to you"],
           ]
         : canHit
           ? [

@@ -28,7 +28,7 @@ export function SettingsMenu({ overlay }: { overlay?: boolean }) {
   const go = useApp((s) => s.go);
   const setPaused = useApp((s) => s.setPaused);
   const s = useSettings();
-  const [tab, setTab] = useState<"controls" | "graphics" | "audio" | "accessibility">("controls");
+  const [tab, setTab] = useState<"gameplay" | "controls" | "graphics" | "audio" | "accessibility">("controls");
   const [rebinding, setRebinding] = useState<BindableAction | null>(null);
   const [editingLayout, setEditingLayout] = useState(false);
 
@@ -61,6 +61,7 @@ export function SettingsMenu({ overlay }: { overlay?: boolean }) {
           value={tab}
           onChange={setTab}
           options={[
+            { value: "gameplay", label: "Gameplay" },
             { value: "controls", label: "Controls" },
             { value: "graphics", label: "Graphics" },
             { value: "audio", label: "Audio" },
@@ -68,6 +69,17 @@ export function SettingsMenu({ overlay }: { overlay?: boolean }) {
           ]}
         />
         <div className="glass scroll-thin min-h-0 flex-1 overflow-y-auto rounded-3xl p-5">
+          {tab === "gameplay" && (
+            <>
+              <SectionTitle>Abilities</SectionTitle>
+              <Toggle
+                label="Bot abilities"
+                note="Classmates on both teams use their abilities too. Starts with the next match or restart."
+                value={s.botAbilities}
+                onChange={(v) => s.set("botAbilities", v)}
+              />
+            </>
+          )}
           {tab === "controls" && (
             <>
               <SectionTitle>Camera</SectionTitle>

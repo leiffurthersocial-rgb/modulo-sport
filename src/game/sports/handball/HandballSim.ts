@@ -1,6 +1,7 @@
 import { getDebug } from "@/stores/debugStore";
+import { passiveMods } from "@/game/characters/passives";
 import { captainTeamNames, lineups } from "../teamNames";
-import { AbilitySystem, type FlightSpecial } from "./handballAbilities";
+import { AbilitySystem, HANDBALL_ABILITIES, type FlightSpecial } from "./handballAbilities";
 import * as THREE from "three";
 import { handsPlay } from "@/game/player/fpHands";
 import type { RapierRigidBody } from "@react-three/rapier";
@@ -13,6 +14,7 @@ import { CharacterRegistry, attributeFactors, errorScale } from "@/game/characte
 import type { CharacterDefinition } from "@/game/characters/characterTypes";
 import { handPosition, lookDirection, playerRuntime } from "@/game/player/playerRuntime";
 import { emptyStats, getMatch, type MatchPhase } from "@/stores/matchStore";
+import { AbilityFx } from "@/game/effects/abilityFx";
 import type { HallDimensions } from "../types";
 import { handballGeometry, type HandballCourtGeometry } from "./handballCourt";
 import { AI_SKILL, type AISkill, type Difficulty, type HandballRules } from "./handballRules";
@@ -118,7 +120,7 @@ export class HandballSim {
 
   // ------------------------------------------------------------------ setup helpers
   createAthlete(id: string, character: CharacterDefinition, team: TeamId, role: "field" | "keeper", isHuman: boolean, slot: number): Athlete {
-    const f = attributeFactors(character.attributes);
+    const f = attributeFactors(character.attributes, passiveMods(character));
     return {
       id,
       name: character.name,
@@ -443,6 +445,7 @@ export class HandballSim {
 
   /** AI pass helper: computes a leading ballistic pass to `to`. */
   passTo(from: Athlete, to: Athlete, error = 0) {
+    error *= passiveMods(from.character).passError;
     const release = this.holdPoint(from, _v.clone());
     const base = clamp(7 + release.distanceTo(to.pos) * 0.55, 8, 15) * from.factors.passing;
     const mod = this.abilities.modifyPass(from, to, base, error);
@@ -581,7 +584,7 @@ export class HandballSim {
     _look.normalize();
     const power = THREE.MathUtils.lerp(8.5, 21.5, Math.pow(charge, 0.85)) * h.factors.shooting;
     // Running / overcharging adds a little inaccuracy.
-    const wobble = (playerRuntime.sprinting ? 0.025 : 0.008) * errorScale(h.factors.shooting);
+    const wobble = (playerRuntime.sprinting ? 0.025 : 0.008) * errorScale(h.factors.shooting) * passiveMods(h.character).aimError;
     _look.x += rand(-wobble, wobble);
     _look.y += rand(-wobble, wobble);
     _look.z += rand(-wobble, wobble);
@@ -839,6 +842,10 @@ export class HandballSim {
         const flight = b.flight;
         const scorer = b.lastTouch && b.lastTouch.team === scoringTeam ? b.lastTouch : null;
         this.emit({ type: "net", goalTeam: g.team, point: b.pos.clone(), velocity: b.vel.clone() });
+        if (flight?.special) {
+          const color = flight.special === "hot" ? "#ffd23f" : HANDBALL_ABILITIES[flight.special].color;
+          AbilityFx.burst({ x: g.x, y: 0, z: b.pos.z }, color, 1.6, true);
+        }
         this.mode.onGoal(scoringTeam, scorer, flight);
         return;
       }
@@ -1007,6 +1014,8 @@ export class HandballSim {
         abilityLeft: ab.active && ab.def.duration > 0 ? Math.ceil((ab.left / ab.def.duration) * 50) / 50 : 0,
         abilityArmed: ab.armed,
         abilityArmedHint: ab.def.armedHint ?? "",
+        abilityId: ab.def.id,
+        abilityFlying: this.abilities.skyFlying && !playerRuntime.grounded,
       });
     }
     m.patch({

@@ -53,6 +53,8 @@ export interface Settings {
   showHands: boolean;
   /** Classmates' names above their heads. */
   nameTags: boolean;
+  /** AI classmates use their abilities too. */
+  botAbilities: boolean;
   /** Position and size of each on-screen touch button. */
   touchLayout: TouchLayout;
   /** Size multiplier for all touch buttons. */
@@ -86,6 +88,7 @@ export const DEFAULT_SETTINGS: Settings = {
   headBob: true,
   showHands: true,
   nameTags: true,
+  botAbilities: false,
   touchLayout: DEFAULT_TOUCH_LAYOUT,
   touchButtonScale: 1,
   stickScale: 1,

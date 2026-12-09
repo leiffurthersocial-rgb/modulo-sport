@@ -1,5 +1,6 @@
 "use client";
 
+import { AbilityBursts } from "@/game/effects/AbilityBursts";
 import { useHumanFactors } from "@/game/characters/useHumanFactors";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -176,6 +177,7 @@ export function HandballGame() {
         <GoalAreaZone key={`zone-${g.team}`} goal={g} sim={sim} />
       ))}
       <HandballBall sim={sim} spec={handballSport.ball} />
+      <AbilityBursts />
       {others.map((a) => (
         <AthleteView key={a.id} athlete={a} color={TEAM_COLORS[a.team]} />
       ))}

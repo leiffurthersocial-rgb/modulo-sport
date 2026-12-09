@@ -5,6 +5,7 @@ import { CharacterRegistry } from "@/game/characters/CharacterRegistry";
 import type { CharacterAttributes } from "@/game/characters/characterTypes";
 import { Button, ScreenShell, click, cx } from "../ui/primitives";
 import { abilityForSport } from "@/game/sports/abilityLookup";
+import { passiveDef } from "@/game/characters/passives";
 import { SportRegistry } from "@/game/sports/registry/sportRegistry";
 
 const ATTRS: Array<keyof CharacterAttributes> = ["speed", "shooting", "passing", "jumping", "stamina", "agility"];
@@ -76,6 +77,19 @@ export function CharacterSelect() {
                   </div>
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-chalk/75">{ab.description}</p>
+              </div>
+            );
+          })()}
+          {(() => {
+            const pv = passiveDef(c);
+            if (!pv) return null;
+            return (
+              <div className="mt-2 flex items-start gap-2 rounded-2xl border border-white/10 bg-white/5 p-3">
+                <span className="mt-0.5 text-[10px] font-semibold uppercase tracking-widest text-mist">Passive</span>
+                <div>
+                  <div className="text-sm font-bold text-chalk">{pv.name}</div>
+                  <p className="text-xs leading-relaxed text-chalk/75">{pv.description}</p>
+                </div>
               </div>
             );
           })()}

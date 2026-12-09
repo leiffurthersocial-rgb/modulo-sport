@@ -32,13 +32,13 @@ export function errorScale(factor: number): number {
   return (2 - factor) * (2 - factor);
 }
 
-export function attributeFactors(a: CharacterAttributes) {
+export function attributeFactors(a: CharacterAttributes, passive?: { stamina: number; jumping: number }) {
   return {
     speed: attributeFactor(a.speed, 0.3),
     shooting: attributeFactor(a.shooting, 0.35),
     passing: attributeFactor(a.passing, 0.35),
-    jumping: attributeFactor(a.jumping, 0.35),
-    stamina: attributeFactor(a.stamina, 0.5),
+    jumping: attributeFactor(a.jumping, 0.35) * (passive?.jumping ?? 1),
+    stamina: attributeFactor(a.stamina, 0.5) * (passive?.stamina ?? 1),
     agility: attributeFactor(a.agility, 0.4),
   };
 }
