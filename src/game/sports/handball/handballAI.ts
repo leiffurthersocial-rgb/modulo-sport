@@ -19,6 +19,46 @@ import { angleDiff, ballisticVelocity, clamp, crossingAtPlane, rand, yawTowards 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _c = new THREE.Vector3();
+const _p = new THREE.Vector3();
+
+/** Test hook: a team listed here plays with the old, simpler AI (balancing sims only). */
+export const aiTuning = { legacyTeam: -1 };
+
+/** How much game sense the AI uses (reading passes, finding space, shot choice): 0…1. */
+function iq(sim: HandballSim, a: Athlete) {
+  if (a.team === aiTuning.legacyTeam) return 0;
+  return sim.cfg.difficulty === "hard" ? 1 : sim.cfg.difficulty === "easy" ? 0.5 : 0.9;
+}
+
+/** Ground position of a free ball `t` seconds ahead (straight-line read, slowed by bounces). */
+function ballAt(sim: HandballSim, t: number, out: THREE.Vector3) {
+  const b = sim.ball;
+  const slow = b.pos.y < 0.3 ? 0.55 : 1;
+  return out.set(b.pos.x + b.vel.x * t * slow, 0, b.pos.z + b.vel.z * t * slow);
+}
+
+/** Earliest point on the free ball's path this player can get to first, or null. */
+function interceptPoint(sim: HandballSim, a: Athlete, out: THREE.Vector3, maxT = 2, catchable = false) {
+  const b = sim.ball;
+  const speed = 6.3 * sim.skill.speedFactor * a.factors.speed;
+  for (let t = 0.1; t <= maxT; t += 0.1) {
+    ballAt(sim, t, out);
+    if (catchable) {
+      const y = b.pos.y + b.vel.y * t - 4.9 * t * t;
+      if (y > 2.2 || y < 0.1) continue;
+    }
+    const d = Math.hypot(out.x - a.pos.x, out.z - a.pos.z);
+    if (d <= speed * t * 0.85 + 0.5) return t;
+  }
+  return null;
+}
+
+/** Opening angle of the goal from a point (radians): small from tight wing angles. */
+function shotAngle(sim: HandballSim, g: GoalPlacement, x: number, z: number) {
+  const gw = sim.geo.goalWidth / 2;
+  const dx = Math.abs(g.x - x);
+  return Math.abs(Math.atan2(gw - z, dx) - Math.atan2(-gw - z, dx));
+}
 
 export function updateAI(sim: HandballSim, dt: number) {
   const live = sim.phase === "live";
@@ -51,14 +91,38 @@ function fieldAI(sim: HandballSim, a: Athlete, dt: number) {
       a.ai.target.set(_a.x, 0, _a.z);
       return;
     }
+    const smart = iq(sim, a);
+    // Read an opponent's pass: the best-placed defender jumps the lane.
+    if (smart > 0 && flight && flight.kind === "pass" && flight.thrower && flight.thrower.team !== a.team && passReader(sim, a) === a) {
+      const t = interceptPoint(sim, a, _p, 1.4, true);
+      if (t !== null && Math.random() < 0.35 + smart * 0.6) {
+        a.ai.state = "chase";
+        a.ai.target.copy(_p);
+        return;
+      }
+    }
     // Closest field player per team chases the loose ball.
     const mates = sim.athletes.filter((o) => o.team === a.team && o.role === "field");
     let closest = mates[0];
     for (const m of mates) if (m.pos.distanceToSquared(ball.pos) < closest.pos.distanceToSquared(ball.pos)) closest = m;
     if (closest === a || (a.ai.personality.aggression > 0.85 && a.pos.distanceTo(ball.pos) < 5)) {
       a.ai.state = "chase";
-      a.ai.target.set(ball.pos.x + ball.vel.x * 0.3, 0, ball.pos.z + ball.vel.z * 0.3);
+      // Run to where the ball will be, not where it is.
+      if (smart > 0 && interceptPoint(sim, a, _p) !== null) a.ai.target.copy(_p);
+      else a.ai.target.set(ball.pos.x + ball.vel.x * 0.3, 0, ball.pos.z + ball.vel.z * 0.3);
       return;
+    }
+    // Second-closest covers the space behind the chaser instead of standing still.
+    if (smart > 0 && !flight?.receiver && mates.length > 2) {
+      const sorted = [...mates].sort((p, q) => p.pos.distanceToSquared(ball.pos) - q.pos.distanceToSquared(ball.pos));
+      if (sorted[1] === a) {
+        a.ai.state = "chase";
+        const og = sim.ownGoal(a.team);
+        ballAt(sim, 0.6, _p);
+        a.ai.target.copy(_p).lerp(_b.set(og.x, 0, 0), 0.3);
+        keepOutOfGoalArea(sim, a.ai.target, 0.35);
+        return;
+      }
     }
     a.ai.state = "idle";
     sim.formationSpot(a, ball.lastTouch?.team === a.team, a.ai.target);
@@ -68,6 +132,11 @@ function fieldAI(sim: HandballSim, a: Athlete, dt: number) {
   if (holder.team === a.team) {
     a.ai.state = "support";
     supportSpot(sim, a, holder, a.ai.target);
+    const smart = iq(sim, a);
+    if (smart > 0) {
+      if (a.ai.cutUntil > sim.time) cutToGoal(sim, a, a.ai.target);
+      else findSpace(sim, a, holder, a.ai.target, smart);
+    }
     return;
   }
 
@@ -106,6 +175,15 @@ function fieldAI(sim: HandballSim, a: Athlete, dt: number) {
     a.ai.target.copy(attacker.pos).addScaledVector(_a, gap).setY(0);
     // Shade towards the ball a little (help defence).
     a.ai.target.lerp(_b.copy(holder.pos).setY(0), 0.15);
+    // Smarter defenders sit in the passing lane between the ball and their man.
+    const smart = iq(sim, a);
+    if (smart > 0) {
+      _b.copy(holder.pos).lerp(attacker.pos, 0.72).setY(0);
+      a.ai.target.lerp(_b, 0.25 + smart * 0.2);
+      // Near our goal: collapse toward the 6 m line (zone shape).
+      const near = Math.abs(holder.pos.x - og.x) < sim.geo.goalAreaRadius + 5;
+      if (near) a.ai.target.lerp(_c.set(og.x - og.dir * (sim.geo.goalAreaRadius + 1.2), 0, attacker.pos.z * 0.8), 0.3 * smart);
+    }
   } else {
     a.ai.state = "defend";
     sim.formationSpot(a, false, a.ai.target);
@@ -146,6 +224,13 @@ function attackWithBall(sim: HandballSim, a: Athlete, dt: number, decide: boolea
     if (distGoal < range + (pressed ? 1.5 : 0) && a.holdTime > 0.35) {
       let p = 0.3 + ((range - distGoal) / range) * 0.6 + a.holdTime * 0.08 + (pressed ? 0.25 : 0) + (hot ? 0.45 : 0);
       if (shotBlocked(sim, a, g)) p *= 0.45;
+      // Tight angle from the wing: work it back out instead of forcing the shot.
+      const smart = iq(sim, a);
+      if (smart > 0) {
+        p *= THREE.MathUtils.lerp(1, clamp(shotAngle(sim, g, a.pos.x, a.pos.z) / 0.3, 0.45, 1), smart);
+        // Wide open with a decent look: take the shot.
+        if (nearestOpponentDistance(sim, a) > 3 && distGoal < range + 1.5 && !shotBlocked(sim, a, g)) p += 0.3 * smart;
+      }
       // Share the ball: an open human teammate makes AI mates shoot less.
       p *= 1 - Math.min(0.6, feedHuman * 0.35);
       if ((a.holdTime > 3.2 && distGoal < range + 2.5) || Math.random() < p) {
@@ -158,11 +243,21 @@ function attackWithBall(sim: HandballSim, a: Athlete, dt: number, decide: boolea
       sim.passTo(a, humanMate, sim.skill.passError * 0.7 * errorScale(a.factors.passing));
       return;
     }
+    // Fast break: a teammate behind the defence gets the ball straight away.
+    const runner = iq(sim, a) > 0 ? breakawayMate(sim, a) : null;
+    if (runner && a.holdTime > 0.15) {
+      sim.passTo(a, runner, sim.skill.passError * 0.8 * errorScale(a.factors.passing));
+      runner.ai.state = "receive";
+      return;
+    }
     if (a.holdTime > (pressed ? 0.35 : rand(0.8, 2.2)) || a.holdTime > 3.2) {
       const mate = bestPassTarget(sim, a);
       if (mate) {
         sim.passTo(a, mate, (mate.isHuman ? sim.skill.passError * 0.7 : sim.skill.passError) * errorScale(a.factors.passing));
         mate.ai.state = "receive";
+        // Give-and-go: after passing, cut toward goal for the return ball.
+        const smart = iq(sim, a);
+        if (smart > 0 && Math.random() < 0.3 + smart * 0.4) a.ai.cutUntil = sim.time + 1.6;
         return;
       }
       // Out of options: shoot only from a sensible range, otherwise keep driving.
@@ -175,7 +270,12 @@ function attackWithBall(sim: HandballSim, a: Athlete, dt: number, decide: boolea
   // Drive towards the goal, around the nearest defender.
   const dir = sim.attackDir(a.team);
   const r = sim.geo.goalAreaRadius + 1.0 + a.ai.personality.depth * 0.6;
-  const laneZ = clamp(a.pos.z * 0.7 + Math.sin(sim.time * 0.6 + a.ai.personality.phase) * 1.5, -sim.geo.width / 2 + 1, sim.geo.width / 2 - 1);
+  let laneZ = clamp(a.pos.z * 0.7 + Math.sin(sim.time * 0.6 + a.ai.personality.phase) * 1.5, -sim.geo.width / 2 + 1, sim.geo.width / 2 - 1);
+  const smart = iq(sim, a);
+  if (smart > 0) {
+    if (decide || a.ai.laneZ === null) a.ai.laneZ = openLane(sim, a, g, dir);
+    laneZ = THREE.MathUtils.lerp(laneZ, a.ai.laneZ ?? laneZ, smart);
+  }
   a.ai.target.set(g.x - dir * r, 0, laneZ);
   const def = nearestOpponent(sim, a);
   if (def) {
@@ -195,11 +295,15 @@ export function aiShoot(sim: HandballSim, a: Athlete, penalty: boolean) {
   const gw = sim.geo.goalWidth / 2;
   const gh = sim.cfg.rules.goal.height;
   const keeper = sim.keeperOf(g.team);
+  const smart = iq(sim, a);
   let side = Math.random() < 0.5 ? -1 : 1;
-  if (keeper && Math.random() < 0.7) side = keeper.pos.z > 0 ? -1 : 1;
+  if (keeper && Math.random() < 0.7 + smart * 0.25) side = keeper.pos.z > 0.05 ? -1 : keeper.pos.z < -0.05 ? 1 : side;
   const release = sim.holdPoint(a, new THREE.Vector3());
   release.y += 0.4;
-  const target = new THREE.Vector3(g.x + g.dir * 0.3, rand(0.35, gh - 0.4), side * rand(0.3, 0.78) * (gw - 0.12));
+  // Smart shooters pick the far post and go low or high, away from the keeper's hands.
+  const height = smart > 0 && Math.random() < smart * 0.7 ? (Math.random() < 0.6 ? rand(0.3, 0.6) : rand(gh - 0.6, gh - 0.35)) : rand(0.35, gh - 0.4);
+  const width = smart > 0 ? rand(0.5 + smart * 0.15, 0.82) : rand(0.3, 0.78);
+  const target = new THREE.Vector3(g.x + g.dir * 0.3, height, side * width * (gw - 0.12));
   const dist = release.distanceTo(target);
   const err = sim.skill.aimError * dist * (penalty ? 0.8 : 1) * sim.abilities.aiAimFactor(a) * errorScale(a.factors.shooting);
   target.y += rand(-err, err);
@@ -225,6 +329,123 @@ function supportSpot(sim: HandballSim, a: Athlete, holder: Athlete, out: THREE.V
   const maxX = g.x - dir * (sim.geo.goalAreaRadius + 0.8);
   out.set(dir > 0 ? Math.min(x, maxX) : Math.max(x, maxX), 0, clamp(z + Math.cos(sim.time * 0.5 + p.phase) * 0.8, -hz, hz));
   keepOutOfGoalArea(sim, out, 0.5);
+}
+
+/** Space near the support spot: furthest from defenders, with an open passing lane. */
+function findSpace(sim: HandballSim, a: Athlete, holder: Athlete, out: THREE.Vector3, smart: number) {
+  const base = _c.copy(out);
+  let bestX = base.x;
+  let bestZ = base.z;
+  let bestScore = -Infinity;
+  const hz = sim.geo.width / 2 - 1;
+  for (const [ox, oz] of [[0, 0], [1.6, 0], [-1.6, 0], [0, 1.8], [0, -1.8], [1.2, 1.4], [1.2, -1.4]]) {
+    const x = base.x + ox * sim.attackDir(a.team);
+    const z = clamp(base.z + oz, -hz, hz);
+    let nearest = 9;
+    for (const o of sim.opponents(a)) {
+      if (o.role === "keeper") continue;
+      nearest = Math.min(nearest, Math.hypot(o.pos.x - x, o.pos.z - z));
+    }
+    _p.set(x, 0, z);
+    const lane = laneClear(sim, holder.pos, _p, a.team, 0.8) ? 1.5 : 0;
+    const score = Math.min(nearest, 5) + lane - Math.hypot(ox, oz) * 0.15;
+    if (score > bestScore) {
+      bestScore = score;
+      bestX = x;
+      bestZ = z;
+    }
+  }
+  out.set(THREE.MathUtils.lerp(base.x, bestX, smart), 0, THREE.MathUtils.lerp(base.z, bestZ, smart));
+  keepOutOfGoalArea(sim, out, 0.5);
+}
+
+/** Give-and-go run: toward the 7 m area, away from the nearest defender. */
+function cutToGoal(sim: HandballSim, a: Athlete, out: THREE.Vector3) {
+  const g = sim.targetGoal(a.team);
+  const def = nearestOpponent(sim, a);
+  const away = def ? Math.sign(a.pos.z - def.pos.z) || 1 : 1;
+  out.set(g.x - sim.attackDir(a.team) * (sim.geo.goalAreaRadius + 1.3), 0, clamp(a.pos.z * 0.5 + away * 1.5, -5, 5));
+  keepOutOfGoalArea(sim, out, 0.6);
+}
+
+/** The lane (z) toward goal with the most room between defenders. */
+function openLane(sim: HandballSim, a: Athlete, g: GoalPlacement, dir: number) {
+  const hz = (sim.geo.width / 2 - 1.5) * 0.65; // stay inside the posts' shooting angles
+  const x = g.x - dir * (sim.geo.goalAreaRadius + 2.5);
+  let best = a.pos.z;
+  let bestScore = -Infinity;
+  for (let z = -hz; z <= hz + 1e-6; z += 1.5) {
+    let room = 6;
+    for (const o of sim.opponents(a)) {
+      if (o.role === "keeper") continue;
+      // Defenders between us and that point matter most.
+      const between = (o.pos.x - a.pos.x) * dir > -0.5;
+      if (!between) continue;
+      room = Math.min(room, Math.hypot(o.pos.x - x, o.pos.z - z) * 0.6 + Math.abs(o.pos.z - z) * 0.4);
+    }
+    const angle = shotAngle(sim, g, x, z);
+    const score = room + angle * 9 - Math.abs(z - a.pos.z) * 0.25;
+    if (score > bestScore) {
+      bestScore = score;
+      best = z;
+    }
+  }
+  return best;
+}
+
+/** A teammate clear behind the defence with an open lane (counter-attack), if any. */
+function breakawayMate(sim: HandballSim, a: Athlete): Athlete | null {
+  const dir = sim.attackDir(a.team);
+  const g = sim.targetGoal(a.team);
+  let best: Athlete | null = null;
+  let bestGap = 2.5;
+  for (const m of sim.teammates(a)) {
+    if (m.role === "keeper") continue;
+    const d = m.pos.distanceTo(a.pos);
+    if (d < 6 || d > 24) continue;
+    if ((m.pos.x - a.pos.x) * dir < 4) continue;
+    let deepest = -Infinity; // the last defender's distance in front of the runner
+    for (const o of sim.opponents(a)) {
+      if (o.role === "keeper") continue;
+      deepest = Math.max(deepest, (o.pos.x - m.pos.x) * dir);
+    }
+    const gap = -deepest; // > 0: runner is behind every field defender
+    if (gap > bestGap && Math.abs(g.x - m.pos.x) > sim.geo.goalAreaRadius && laneOpen(sim, a, m, 1)) {
+      bestGap = gap;
+      best = m;
+    }
+  }
+  return best;
+}
+
+/** Which defender reads the current pass: the one who can reach its path soonest. */
+function passReader(sim: HandballSim, a: Athlete): Athlete | null {
+  let best: Athlete | null = null;
+  let bestT = Infinity;
+  for (const o of sim.athletes) {
+    if (o.team !== a.team || o.role !== "field" || o.isHuman) continue;
+    const t = interceptPoint(sim, o, _b, 1.4, true);
+    if (t !== null && t < bestT) {
+      bestT = t;
+      best = o;
+    }
+  }
+  return best;
+}
+
+function laneClear(sim: HandballSim, from: THREE.Vector3, to: THREE.Vector3, team: number, clearance: number) {
+  _a.copy(to).sub(from).setY(0);
+  const len = _a.length();
+  if (len < 0.5) return true;
+  _a.normalize();
+  for (const o of sim.athletes) {
+    if (o.team === team || o.role === "keeper") continue;
+    _b.copy(o.pos).sub(from).setY(0);
+    const t = _b.dot(_a);
+    if (t < 0.5 || t > len - 0.5) continue;
+    if (_b.addScaledVector(_a, -t).length() < clearance) return false;
+  }
+  return true;
 }
 
 function markAssignment(sim: HandballSim, a: Athlete): Athlete | null {

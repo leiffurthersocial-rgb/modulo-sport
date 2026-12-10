@@ -138,6 +138,8 @@ export class HandballSim {
         state: role === "keeper" ? "keeper" : "idle",
         target: new THREE.Vector3(),
         decisionTimer: rand(0, 0.5),
+        cutUntil: 0,
+        laneZ: null,
         reactTimer: 0,
         stealCooldown: rand(0.5, 1.5),
         personality: { aggression: rand(0.3, 1), width: rand(0.7, 1.2), depth: rand(-1, 1), laziness: rand(0, 0.35), phase: rand(0, 10) },
@@ -325,6 +327,7 @@ export class HandballSim {
     if (a.isHuman) this.humanLastBall = this.time;
     a.holdTime = 0;
     a.ai.pressReacted = false;
+    a.ai.laneZ = null;
     a.carryDistance = 0;
     a.dribbling = false;
     a.hasDribbled = false;

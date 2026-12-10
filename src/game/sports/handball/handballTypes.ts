@@ -19,6 +19,10 @@ export interface AIBrain {
   stealCooldown: number;
   /** Already reacted to a defender pressing during this possession. */
   pressReacted?: boolean;
+  /** Give-and-go: cutting toward goal for a return pass until this time. */
+  cutUntil: number;
+  /** Chosen attacking lane (z) while carrying the ball, null = not picked yet. */
+  laneZ: number | null;
   /** Individual personality so AI players don't move identically. */
   personality: { aggression: number; width: number; depth: number; laziness: number; phase: number };
   /** Lateral slot index for formations. */

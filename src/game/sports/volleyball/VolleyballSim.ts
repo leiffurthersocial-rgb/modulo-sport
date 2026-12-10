@@ -889,9 +889,9 @@ export class VolleyballSim {
     for (let i = 0; i < 12; i++) {
       if (vel.y > 1.5) vel.y = 1.5;
       if (Math.sign(from.x) === Math.sign(to.x) || Math.abs(vel.x) < 0.5) break;
-      const tc = Math.abs(from.x) / Math.abs(vel.x);
-      const y = from.y + vel.y * tc - 0.5 * G * tc * tc;
-      if (y > this.netTop + 0.12) break;
+      // Check with the real flight (gravity + drag), with room for the ball's radius.
+      const y = this.netCrossY(from, vel) ?? -1;
+      if (y > this.netTop + BALL_R + 0.1) break;
       to.x += dir * 0.6;
       if (Math.abs(to.x) > VB_COURT.halfLength - 0.3) {
         // Can't clear at this speed: slow it down a little instead.
@@ -994,15 +994,29 @@ export class VolleyballSim {
     return best;
   }
 
+  /** The teammate best placed to attack a set from the player (front row, nearest the net). */
+  private autoHitter(h: VAthlete): VAthlete | null {
+    let best: VAthlete | null = null;
+    let bestScore = -Infinity;
+    for (const m of this.team(h.team)) {
+      if (m === h) continue;
+      const score = (m.front ? 3 : 0) + (m.role === "hitter" ? 1 : 0) - Math.abs(m.pos.x) * 0.4 - Math.abs(m.pos.z - h.pos.z) * 0.15;
+      if (score > bestScore) {
+        bestScore = score;
+        best = m;
+      }
+    }
+    return best;
+  }
+
   /** Raises an arc's apex until it clears the tape. */
   private clearingArc(from: THREE.Vector3, to: THREE.Vector3, apex: number) {
     let vel = this.arcVelocity(from, to, apex);
     if (Math.sign(from.x) === Math.sign(to.x) || Math.abs(vel.x) < 0.3) return vel;
-    for (let i = 0; i < 10; i++) {
-      const tc = Math.abs(from.x) / Math.abs(vel.x);
-      const y = from.y + vel.y * tc - 0.5 * G * tc * tc;
-      if (y > this.netTop + 0.2) break;
-      apex += 0.25;
+    for (let i = 0; i < 24; i++) {
+      const y = this.netCrossY(from, vel) ?? -1;
+      if (y > this.netTop + BALL_R + 0.15) break;
+      apex += 0.35;
       vel = this.arcVelocity(from, to, apex);
     }
     return vel;
@@ -1089,8 +1103,9 @@ export class VolleyballSim {
 
     // Pass / set: to the teammate in the crosshair, otherwise to the floor spot aimed at.
     const perfect = this.abilityActive(h, "magnet") || this.abilityActive(h, "perfectset");
-    const mate = this.lookedAtTeammate(h);
     const set = nextTouch === 2;
+    // Setting: if you aren't looking at anyone, the set goes to your best-placed hitter.
+    const mate = this.lookedAtTeammate(h) ?? (set && !this.solo(h.team) && this.cfg.modeId !== "spike-practice" ? this.autoHitter(h) : null);
     const to = new THREE.Vector3();
     if (this.solo(h.team)) {
       // 1v1: play it to yourself, a step closer to the net.
@@ -1827,7 +1842,10 @@ export class VolleyballSim {
       // Attacker approach: jump timing for a set ball.
       if (intendedHigh && a.airY === 0 && cp) {
         const tArrive = this.timeUntilHeight(2.9 * (a.character.appearance.height / 1.75));
-        if (tArrive !== null && tArrive < 0.38 && tArrive > 0.2) {
+        const hand = 2.9 * (a.character.appearance.height / 1.75);
+        const close = Math.hypot(b.pos.x - a.pos.x, b.pos.z - a.pos.z) < 1.6;
+        const late = close && b.vel.y < 0 && b.pos.y < hand + 0.9 && b.pos.y > this.netTop + 0.2;
+        if ((tArrive !== null && tArrive < 0.38 && tArrive > 0.2) || late) {
           a.airVel = 3.9 * Math.sqrt(a.factors.jumping);
           a.pose.action = "jump";
           a.pose.actionTime = 0;
