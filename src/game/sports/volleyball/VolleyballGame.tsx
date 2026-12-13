@@ -154,6 +154,7 @@ export function VolleyballGame() {
       <Net sim={sim} />
       <VbBall sim={sim} />
       <LandingMarker sim={sim} />
+      {sim.cfg.modeId === "spike-practice" && <PracticeTarget sim={sim} />}
       <AbilityBursts />
       <AimMarker sim={sim} />
       {others.map((a) => (
@@ -459,5 +460,45 @@ function VbAthleteView({ athlete, color }: { athlete: VAthlete; color: string })
         <NameTag name={athlete.name} color={color} y={h + 0.66} />
       </group>
     </>
+  );
+}
+
+/** Spike practice bullseye: a glowing ring on the far court that pulses and jumps when you hit it. */
+function PracticeTarget({ sim }: { sim: VolleyballSim }) {
+  const group = useRef<THREE.Group>(null);
+  const ring = useRef<THREE.MeshBasicMaterial>(null);
+  const disc = useRef<THREE.MeshBasicMaterial>(null);
+  const beam = useRef<THREE.MeshBasicMaterial>(null);
+  useFrame((state, dt) => {
+    const t = sim.practiceTarget;
+    const g = group.current;
+    if (!g) return;
+    t.pulse = Math.max(0, t.pulse - dt * 1.5);
+    g.position.set(t.x, 0.012, t.z);
+    const beat = 1 + Math.sin(state.clock.elapsedTime * 4) * 0.04 + t.pulse * 0.6;
+    g.scale.setScalar(t.r * beat);
+    if (ring.current) ring.current.opacity = 0.85;
+    if (beam.current) beam.current.opacity = 0.12 + Math.sin(state.clock.elapsedTime * 4) * 0.04 + t.pulse * 0.3;
+    if (disc.current) disc.current.opacity = 0.18 + Math.sin(state.clock.elapsedTime * 4) * 0.06 + t.pulse * 0.4;
+  });
+  return (
+    <group ref={group} rotation-x={0}>
+      <mesh rotation-x={-Math.PI / 2}>
+        <ringGeometry args={[0.86, 1, 48]} />
+        <meshBasicMaterial ref={ring} color="#ffd23a" transparent depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} position-y={0.001}>
+        <ringGeometry args={[0.36, 0.46, 40]} />
+        <meshBasicMaterial color="#ffd23a" transparent opacity={0.9} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh position-y={0.9}>
+        <cylinderGeometry args={[0.95, 1, 1.8, 32, 1, true]} />
+        <meshBasicMaterial ref={beam} color="#ffc43a" transparent opacity={0.16} side={THREE.DoubleSide} depthWrite={false} toneMapped={false} blending={THREE.AdditiveBlending} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} position-y={-0.001}>
+        <circleGeometry args={[0.86, 40]} />
+        <meshBasicMaterial ref={disc} color="#ffb020" transparent depthWrite={false} toneMapped={false} />
+      </mesh>
+    </group>
   );
 }

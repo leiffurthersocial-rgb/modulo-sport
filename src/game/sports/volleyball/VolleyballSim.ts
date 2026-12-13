@@ -218,7 +218,9 @@ export class VolleyballSim {
   private lastCountdown = -1;
   private rallyLength = 0;
   /** Spike practice */
-  practice = { points: 0, streak: 0, best: 0, timeLeft: 60, kills: 0, attempts: 0 };
+  practice = { points: 0, streak: 0, best: 0, timeLeft: 60, kills: 0, attempts: 0, bullseyes: 0 };
+  /** Spike practice: glowing target on the far court (x, z, radius). Hitting it pays a bonus and moves it. */
+  practiceTarget = { x: 5.5, z: 2, r: 1.1, pulse: 0 };
   private lastPointReason = "";
 
   constructor(cfg: VSimConfig) {
@@ -773,7 +775,9 @@ export class VolleyballSim {
     const inCourt = Math.abs(b.pos.x) <= VB_COURT.halfLength + BALL_R && Math.abs(b.pos.z) <= VB_COURT.halfWidth + BALL_R;
     const sideTeam: VTeam = b.pos.x < 0 ? 0 : 1;
     if (this.cfg.modeId === "spike-practice") {
-      this.practiceResult(inCourt && sideTeam === 1 && b.lastTeam === 0, inCourt ? (sideTeam === 1 ? "Kill!" : "Dropped") : "Out");
+      const t = this.practiceTarget;
+      const bull = Math.hypot(b.pos.x - t.x, b.pos.z - t.z) <= t.r + BALL_R;
+      this.practiceResult(inCourt && sideTeam === 1 && b.lastTeam === 0, inCourt ? (sideTeam === 1 ? "Kill!" : "Dropped") : "Out", bull);
       return;
     }
     if (inCourt) {
@@ -2280,7 +2284,20 @@ export class VolleyballSim {
     }
   }
 
-  private practiceResult(kill: boolean, label: string) {
+  /** Move the target somewhere new on the far court; it shrinks as you get better. */
+  private movePracticeTarget() {
+    const t = this.practiceTarget;
+    const old = { x: t.x, z: t.z };
+    for (let i = 0; i < 12; i++) {
+      t.x = 2.2 + Math.random() * 6;
+      t.z = (Math.random() * 2 - 1) * 3.4;
+      if (Math.hypot(t.x - old.x, t.z - old.z) > 2.5) break;
+    }
+    t.r = Math.max(0.65, 1.1 - this.practice.bullseyes * 0.06);
+    t.pulse = 1;
+  }
+
+  private practiceResult(kill: boolean, label: string, bullseye = false) {
     if (this.phase !== "rally") return;
     const p = this.practice;
     const b = this.ball;
@@ -2289,11 +2306,21 @@ export class VolleyballSim {
     if (kill) {
       p.streak++;
       p.kills++;
-      const pts = 1 + Math.min(4, p.streak - 1) + (b.special ? 1 : 0);
+      const pts = 1 + Math.min(4, p.streak - 1) + (b.special ? 1 : 0) + (bullseye ? 3 : 0);
       p.points += pts;
       p.best = Math.max(p.best, p.streak);
       this.human.stats.kills++;
-      getMatch().toast({ kind: "goal", title: `KILL! +${pts}`, subtitle: p.streak > 1 ? `Streak ×${p.streak}` : undefined });
+      if (bullseye) {
+        p.bullseyes++;
+        p.timeLeft += 2;
+        this.movePracticeTarget();
+        CameraEffects.punch(0.6);
+      }
+      getMatch().toast({
+        kind: "goal",
+        title: bullseye ? `BULLSEYE! +${pts}` : `KILL! +${pts}`,
+        subtitle: [bullseye ? "+2 s" : "", p.streak > 1 ? `Streak ×${p.streak}` : ""].filter(Boolean).join(" · ") || undefined,
+      });
       AudioManager.applause(0.5);
       CameraEffects.impulse(0.15);
     } else if (humanSpike) {
@@ -2348,6 +2375,7 @@ export class VolleyballSim {
         ? [
             ["Points", this.practice.points],
             ["Kills", this.practice.kills],
+            ["Bullseyes", this.practice.bullseyes],
             ["Spikes", this.practice.attempts],
             ["Kill rate", `${this.practice.attempts ? Math.round((this.practice.kills / this.practice.attempts) * 100) : 0}%`],
             ["Best streak", this.practice.best],

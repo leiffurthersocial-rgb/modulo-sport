@@ -67,3 +67,22 @@ describe("volleyball on fire", () => {
     expect(me.onFire).toBe(0);
   });
 });
+
+describe("spike practice bullseye", () => {
+  it("pays a bonus, adds time, and moves and shrinks the target", () => {
+    const sim = new VolleyballSim({ modeId: "spike-practice" as never, teamSize: 4, difficulty: "normal", pointsToWin: 15, netHeight: 2.35, humanCharacterId: "leo", hallHeight: 7 });
+    const t = sim.practiceTarget;
+    const before = { x: t.x, z: t.z, r: t.r };
+    (sim as unknown as { phase: string }).phase = "rally";
+    sim.ball.lastHitter = sim.human;
+    sim.ball.lastTeam = 0;
+    sim.ball.pos.set(t.x, 0.1, t.z);
+    const time = sim.practice.timeLeft;
+    (sim as unknown as { onLanding(): void }).onLanding();
+    expect(sim.practice.bullseyes).toBe(1);
+    expect(sim.practice.points).toBe(4);
+    expect(sim.practice.timeLeft).toBeCloseTo(time + 2);
+    expect(Math.hypot(t.x - before.x, t.z - before.z)).toBeGreaterThan(0.5);
+    expect(t.r).toBeLessThan(before.r);
+  });
+});

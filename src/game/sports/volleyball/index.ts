@@ -71,7 +71,7 @@ export const volleyballSport: SportDefinition<VolleyballRules> = {
       id: "spike-practice",
       name: "Spike Practice",
       tagline: "Your setter. Your show.",
-      description: "60 seconds. Your AI setter feeds you perfect sets — jump, spike into the court and chain kills for bonus points.",
+      description: "60 seconds. Your AI setter feeds you perfect sets — spike into the court, chain kills, and hit the glowing bullseye for +3 points and +2 seconds.",
       status: "playable",
       options: { teamSize: false, duration: false, difficulty: false },
       setupNote: "Stand near the net, tap Pass (Q) to call for a set, jump (Space) and hit (Shoot) as the ball arrives. Meet it at the very top of your jump for a perfect spike; Pass in the air tips it over the block.",

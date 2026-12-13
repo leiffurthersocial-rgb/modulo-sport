@@ -29,7 +29,7 @@ export function ResultsScreen() {
     ["Best pass streak", s.bestStreak],
     ...((r.extra ?? []).map((e) => [e.label, e.value]) as Array<[string, string]>),
   ];
-  const showScore = r.modeId !== "training" && r.modeId !== "shootout";
+  const showScore = r.modeId !== "training" && r.modeId !== "shootout" && r.modeId !== "spike-practice";
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="pointer-events-auto absolute inset-0 grid place-items-center overflow-y-auto bg-ink/80 p-6 backdrop-blur-lg">
       <div className="w-full max-w-3xl">
