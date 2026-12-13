@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo } from "react";
 import { GymProps } from "./GymProps";
 import { Atmosphere } from "./Atmosphere";
 import { Banners } from "./Banners";
+import { FloorReflector } from "./FloorReflector";
 import { useThree } from "@react-three/fiber";
 import { Environment, Lightformer, useGLTF } from "@react-three/drei";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
@@ -63,6 +64,7 @@ export function GymScene({ gym, quality, shadows, highlightSport }: GymSceneProp
       )}
       {quality.detail >= 1 && !greybox && <Atmosphere gym={gym} detail={quality.detail} />}
       {!greybox && <Banners gym={gym} />}
+      {quality.detail >= 2 && quality.textures && !greybox && <FloorReflector gym={gym} floor={materials.floor} />}
       <GymColliders build={build} />
       {gym.models.length > 0 && (
         <Suspense fallback={null}>
