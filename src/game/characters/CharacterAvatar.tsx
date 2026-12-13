@@ -286,9 +286,19 @@ function kitMaterial(base: THREE.MeshStandardMaterial, mask: THREE.Texture, c: {
           `vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
   mapN.xy *= normalScale * (1.0 - kitAmt);
   normal = normalize( tbn * mapN );`,
+        )
+        .replace(
+          "#include <emissivemap_fragment>",
+          `#include <emissivemap_fragment>
+  // Rim light: warm light-through-skin at grazing angles, a cooler fabric
+  // sheen on the kit. Separates players from the hall like a film key/rim.
+  float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
+  vec3 rimSkin = vec3(1.0, 0.5, 0.38) * 0.12 * (1.0 - kitAmt);
+  vec3 rimKit = mix(vec3(0.85, 0.9, 1.0), diffuseColor.rgb, 0.5) * 0.045 * kitAmt;
+  totalEmissiveRadiance += (rimSkin + rimKit) * rimF;`,
         );
   };
-  m.customProgramCacheKey = () => "athlete-kit-3";
+  m.customProgramCacheKey = () => "athlete-kit-4";
   return m;
 }
 
