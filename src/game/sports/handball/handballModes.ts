@@ -8,6 +8,7 @@ import { getMatch, type MatchResult } from "@/stores/matchStore";
 import type { HandballSim } from "./HandballSim";
 import type { Athlete, FlightInfo, TeamId } from "./handballTypes";
 import { aiShoot } from "./handballAI";
+import { AbilityFx } from "@/game/effects/abilityFx";
 import { rand, yawTowards } from "./handballMath";
 
 export type HandballModeId = "quick-match" | "free-play" | "training" | "shootout";
@@ -215,6 +216,8 @@ function standardPhases(sim: HandballSim, dt: number, onGoalEnd: () => void, tim
 
 // ---------------------------------------------------------------------------- QUICK MATCH
 class QuickMatchMode implements ModeController {
+  private lastScorer: Athlete | null = null;
+  private scorerRun = 0;
   aiEnabled = true;
   fieldAI = true;
   rulesEnforced = true;
@@ -246,6 +249,13 @@ class QuickMatchMode implements ModeController {
       this.started = true;
       this.start();
       return;
+    }
+    // On Fire: every shot is a hot shot until it runs out or the other team scores.
+    for (const a of s.athletes) {
+      if (a.onFire <= 0) continue;
+      if (s.phase === "live") a.onFire = Math.max(0, a.onFire - dt);
+      a.hotHand = Math.max(a.hotHand, 0.5);
+      if (a.onFire === 0 && a.isHuman) getMatch().toast({ kind: "info", title: "Cooled down" });
     }
     standardPhases(
       s,
@@ -282,6 +292,26 @@ class QuickMatchMode implements ModeController {
         if (s.goalStreak === 2) getMatch().toast({ kind: "achievement", title: "Brace!", subtitle: "Two goals" });
         if (s.goalStreak === 3) getMatch().toast({ kind: "achievement", title: "Hat-trick!", subtitle: "Three goals" });
       }
+    }
+    // Arcade streak: the same player scoring twice in a row catches fire.
+    const other = team === 0 ? 1 : 0;
+    for (const a of s.athletes) if (a.team === other) a.onFire = 0; // conceding puts the fire out
+    if (scorer && scorer === this.lastScorer) {
+      this.scorerRun++;
+      if (this.scorerRun === 2 && scorer.role === "field") {
+        scorer.onFire = 25;
+        const human = scorer.team === s.human.team;
+        getMatch().toast({
+          kind: human ? "streak" : "warning",
+          title: scorer.isHuman ? "YOU'RE ON FIRE!" : `${scorer.name} is on fire!`,
+          subtitle: scorer.isHuman ? "Every shot is a hot shot for 25 s" : human ? "Feed the hot hand" : "Shut them down",
+        });
+        AbilityFx.burst(scorer.pos, "#ff8a1f", 1.4, true);
+        AudioManager.applause(0.8);
+      }
+    } else {
+      this.lastScorer = scorer;
+      this.scorerRun = scorer ? 1 : 0;
     }
     goalCelebration(s, team, scorer, flight);
     this.concede = team === 0 ? 1 : 0;

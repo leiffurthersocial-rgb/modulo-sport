@@ -160,8 +160,10 @@ export function HandballGame() {
     fpHands.gripHand = "right";
     fpHands.base = holding ? (getMatch().charge > 0 ? "charge" : "hold") : "ready";
     const ab = sim.human.ability;
-    fpHands.glow = ab && (ab.armed || ab.active) ? 1 : 0;
-    fpHands.glowColor = ab?.def.color ?? "#ffffff";
+    const abOn = !!ab && (ab.armed || ab.active);
+    const fire = sim.human.onFire > 0;
+    fpHands.glow = abOn ? 1 : fire ? 0.9 : 0;
+    fpHands.glowColor = abOn ? (ab?.def.color ?? "#ffffff") : "#ff7a1a";
   }, -25);
 
   const others = sim.athletes.filter((a) => !a.isHuman);

@@ -25,6 +25,8 @@ const AURA_GEO = (() => {
   return g;
 })();
 
+const FIRE_COLOR = "#ff7a1a";
+
 /** Renders one AI athlete: kinematic capsule collider + animated avatar + team marker. */
 export function AthleteView({ athlete, color }: { athlete: Athlete; color: string }) {
   const body = useRef<RapierRigidBody>(null);
@@ -70,7 +72,10 @@ export function AthleteView({ athlete, color }: { athlete: Athlete; color: strin
     if (aura.current) {
       const s = athlete.ability;
       const on = !!s && (s.active || s.armed);
-      const strength = Math.max(on ? 0.75 + Math.sin(t / 90) * 0.2 : 0, athlete.abilityFlash);
+      const fire = athlete.onFire > 0;
+      const strength = Math.max(on || fire ? 0.75 + Math.sin(t / (fire ? 60 : 90)) * 0.2 : 0, athlete.abilityFlash);
+      const mat = aura.current.material as THREE.MeshBasicMaterial;
+      mat.color.set(fire && !on ? FIRE_COLOR : abilityColor);
       aura.current.visible = strength > 0.02;
       (aura.current.material as THREE.MeshBasicMaterial).opacity = strength * 0.55;
       aura.current.scale.set(1 + athlete.abilityFlash * 0.8, h * 1.05, 1 + athlete.abilityFlash * 0.8);

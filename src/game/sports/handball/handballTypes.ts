@@ -63,6 +63,8 @@ export interface Athlete {
   stun: number;
   /** Seconds of "Hot Hand" left (next shot deadly accurate). */
   hotHand: number;
+  /** Seconds left "On Fire" (arcade streak: every shot is a hot shot). */
+  onFire: number;
   /** AI dash time left (Blink). */
   burst: number;
   /** 1 → 0 flash when an ability fires (visuals). */

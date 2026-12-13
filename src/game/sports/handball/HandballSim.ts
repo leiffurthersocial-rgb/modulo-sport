@@ -152,6 +152,7 @@ export class HandballSim {
       ability: null,
       stun: 0,
       hotHand: 0,
+      onFire: 0,
       burst: 0,
       abilityFlash: 0,
       dribbling: false,

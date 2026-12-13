@@ -73,3 +73,20 @@ describe("handball shootout", () => {
     expect(avg).toBeLessThan(15);
   });
 });
+
+describe("on fire", () => {
+  it("lights up a player who scores twice in a row and goes out when the other team scores", () => {
+    const { sim } = makeHandball("quick-match");
+    const mode = (sim as unknown as { mode: { onGoal(t: number, s: unknown, f: unknown): void; update(dt: number): void } }).mode;
+    mode.update(DT); // start
+    const scorer = sim.athletes.find((a) => a.team === 1 && a.role === "field")!;
+    mode.onGoal(1, scorer, null);
+    expect(scorer.onFire).toBe(0);
+    mode.onGoal(1, scorer, null);
+    expect(scorer.onFire).toBeGreaterThan(0);
+    sim.update(DT, DT);
+    expect(scorer.hotHand).toBeGreaterThan(0);
+    mode.onGoal(0, sim.human, null);
+    expect(scorer.onFire).toBe(0);
+  });
+});
