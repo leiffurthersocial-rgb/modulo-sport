@@ -65,7 +65,7 @@ export const volleyballSport: SportDefinition<VolleyballRules> = {
       status: "playable",
       options: { teamSize: true, duration: false, difficulty: true, points: true },
       setupNote:
-        "Rally scoring, win by 2, max 3 touches per side. Hold Shoot or Pass while the ball comes and release to play it — holding longer means a harder hit or a higher pass; keep holding and you hit it at the best moment automatically. The floor marker shows where it will land. In 1v1 you may play all three touches yourself (Pass = set yourself).",
+        "Rally scoring, win by 2, max 3 touches per side. Hits are about timing, not charging: in the air, jump when the ring closes and meet the ball at the top of your jump; standing, just get the ball close to your hitting hand. Pass plays it where you look; tap Pass to call for a set. The floor marker shows where the ball will land. In 1v1 you may play all three touches yourself.",
     },
     {
       id: "spike-practice",

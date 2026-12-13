@@ -119,9 +119,11 @@ function buildCeiling(b: GeometryBatch, gym: GymConfig, lights: Vec3Tuple[]) {
     for (let k = 0; k < cols; k++) {
       const x = cols === 1 ? 0 : -L / 2 + inset[0] + (k * (L - 2 * inset[0])) / (cols - 1);
       const z = rows === 1 ? 0 : -W / 2 + inset[1] + (r * (W - 2 * inset[1])) / (rows - 1);
-      b.box("steel", [size[0] + 0.08, 0.09, size[1] + 0.08], [x, y + 0.05, z]);
+      // Housing and hangers use the ceiling "beam" metal, which casts no shadow:
+      // a lamp must not throw its own shadow onto the floor below it.
+      b.box("beam", [size[0] + 0.08, 0.09, size[1] + 0.08], [x, y + 0.05, z]);
       b.box("lightFixture", [size[0], 0.02, size[1]], [x, y, z]);
-      for (const sx of [-1, 1]) b.cylinder("steel", 0.006, H - y, [x + (sx * size[0]) / 2.4, (H + y) / 2, z], [0, 0, 0], 4);
+      for (const sx of [-1, 1]) b.cylinder("beam", 0.006, H - y, [x + (sx * size[0]) / 2.4, (H + y) / 2, z], [0, 0, 0], 4);
       lights.push([x, y, z]);
     }
   }
