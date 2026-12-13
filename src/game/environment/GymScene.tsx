@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useMemo } from "react";
 import { GymProps } from "./GymProps";
+import { Atmosphere } from "./Atmosphere";
 import { useThree } from "@react-three/fiber";
 import { Environment, Lightformer, useGLTF } from "@react-three/drei";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
@@ -59,6 +60,7 @@ export function GymScene({ gym, quality, shadows, highlightSport }: GymSceneProp
           <GymProps gym={gym} shadows={shadows > 0} />
         </Suspense>
       )}
+      {quality.detail >= 1 && !greybox && <Atmosphere gym={gym} detail={quality.detail} />}
       <GymColliders build={build} />
       {gym.models.length > 0 && (
         <Suspense fallback={null}>
