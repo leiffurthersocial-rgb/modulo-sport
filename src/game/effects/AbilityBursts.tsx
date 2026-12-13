@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { AbilityFx } from "./abilityFx";
+import { Confetti } from "./Confetti";
 import { useSettings } from "@/stores/settingsStore";
 
 const POOL = 8;
@@ -88,6 +89,7 @@ export function AbilityBursts() {
 
   return (
     <group>
+      <Confetti />
       {mats.map((m, i) => (
         <group key={i}>
           <mesh ref={(el) => void (rings.current[i] = el)} geometry={geo.ring} material={m.ring} rotation-x={-Math.PI / 2} visible={false} renderOrder={5} frustumCulled={false} />

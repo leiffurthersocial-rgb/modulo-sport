@@ -49,6 +49,16 @@ export const handballSport: SportDefinition<HandballRules> = {
       status: "playable",
       options: { teamSize: false, duration: false, difficulty: false },
     },
+    {
+      id: "shootout",
+      name: "Shootout",
+      tagline: "Three lives. Beat the keeper.",
+      description: "Arcade duel against an ever-sharper keeper. The spot moves after every goal, the shot clock shrinks, corners and ability shots score big. Chase your best.",
+      status: "playable",
+      options: { teamSize: false, duration: false, difficulty: false },
+      setupNote:
+        "Score to survive: a save, a miss or running out the shot clock costs a life. Streaks multiply points (up to ×5); top corners ×1.5, ability shots ×1.3, quick release +50. Every 5th goal gives a life back.",
+    },
   ],
   defaultRules: defaultHandballRules,
   controls: [

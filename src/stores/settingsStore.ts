@@ -108,6 +108,16 @@ interface SettingsState extends Settings {
   resetAll: () => void;
 }
 
+export const SETTINGS_VERSION = 3;
+
+/** Upgrades persisted settings from older versions. Custom values are kept. */
+export function migrateSettings(persisted: unknown, version: number): Partial<Settings> {
+  const p = { ...((persisted ?? {}) as Partial<Settings>) };
+  if (version < 2 && (p.fov === undefined || p.fov === 75)) p.fov = 90;
+  if (version < 3 && (p.fov === undefined || p.fov === 90)) p.fov = 110;
+  return p;
+}
+
 export const useSettings = create<SettingsState>()(
   persist(
     (set) => ({
@@ -127,14 +137,9 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: "modulo-sport.settings.v1",
-      version: 3,
+      version: SETTINGS_VERSION,
       // v2: wider default field of view (75° → 90°); v3: 90° → 110°. Custom values are kept.
-      migrate: (persisted, version) => {
-        const p = (persisted ?? {}) as Partial<Settings>;
-        if (version < 2 && (p.fov === undefined || p.fov === 75)) p.fov = 90;
-        if (version < 3 && (p.fov === undefined || p.fov === 90)) p.fov = 110;
-        return p as Settings;
-      },
+      migrate: (persisted, version) => migrateSettings(persisted, version) as Settings,
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Settings>;
         const layout = { ...DEFAULT_TOUCH_LAYOUT };

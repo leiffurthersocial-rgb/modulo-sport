@@ -845,6 +845,12 @@ export class HandballSim {
         const flight = b.flight;
         const scorer = b.lastTouch && b.lastTouch.team === scoringTeam ? b.lastTouch : null;
         this.emit({ type: "net", goalTeam: g.team, point: b.pos.clone(), velocity: b.vel.clone() });
+        {
+          const ours = scoringTeam === this.human.team;
+          const tc = TEAM_COLORS[scoringTeam];
+          // Confetti cannon out of the net back into the hall; smaller for the other team.
+          AbilityFx.confetti({ x: g.x, y: 1.2, z: b.pos.z }, [tc, "#ffffff", "#ffd23f", tc], ours ? 200 : 60, { x: -g.dir, z: 0 });
+        }
         if (flight?.special) {
           const color = flight.special === "hot" ? "#ffd23f" : HANDBALL_ABILITIES[flight.special].color;
           AbilityFx.burst({ x: g.x, y: 0, z: b.pos.z }, color, 1.6, true);

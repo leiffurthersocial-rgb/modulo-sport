@@ -34,9 +34,25 @@ export interface FxBurst {
  * Tiny event bus for ability visuals. The sims call it; the HUD overlay and
  * the in-world burst renderer read it. Purely cosmetic.
  */
+export interface FxConfetti {
+  x: number;
+  y: number;
+  z: number;
+  colors: string[];
+  count: number;
+  /** Mostly-horizontal spray direction (unit-ish, x/z) or null for a fountain. */
+  dir: { x: number; z: number } | null;
+}
+
 class AbilityFxBus {
   bursts: FxBurst[] = [];
+  confettiQueue: FxConfetti[] = [];
   private seq = 0;
+
+  /** Celebration confetti (goals / points). Purely cosmetic. */
+  confetti(pos: { x: number; y: number; z: number }, colors: string[], count = 120, dir: { x: number; z: number } | null = null) {
+    this.confettiQueue.push({ x: pos.x, y: pos.y, z: pos.z, colors, count, dir });
+  }
 
   /** Shockwave ring on the floor (and optionally a light pillar) at a world point. */
   burst(pos: { x: number; y: number; z: number }, color: string, size = 1, pillar = false) {
@@ -52,6 +68,7 @@ class AbilityFxBus {
 
   reset() {
     this.bursts = [];
+    this.confettiQueue = [];
   }
 }
 

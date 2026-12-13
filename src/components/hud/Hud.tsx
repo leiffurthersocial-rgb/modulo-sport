@@ -36,7 +36,7 @@ function Scoreboard() {
   const possession = useMatch((s) => s.possession);
   const info = useMatch((s) => s.modeInfo);
   const modeId = useApp((s) => s.setup.modeId);
-  const showScore = modeId !== "training";
+  const showScore = modeId !== "training" && modeId !== "shootout";
   return (
     <div className="absolute left-1/2 top-[max(1rem,env(safe-area-inset-top))] flex -translate-x-1/2 flex-col items-center gap-2">
       <div className="glass flex items-center gap-1 rounded-2xl p-1.5 font-display">

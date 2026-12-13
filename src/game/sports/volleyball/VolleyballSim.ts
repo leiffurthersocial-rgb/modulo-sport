@@ -513,6 +513,11 @@ export class VolleyballSim {
     const b = this.ball;
     if (b.special && b.lastTeam === team) AbilityFx.burst({ x: b.pos.x, y: 0, z: b.pos.z }, specialColor(b.special), 1.5, true);
     b.inPlay = false;
+    {
+      const ours = team === this.human.team;
+      const tc = VB_TEAM_COLORS[team];
+      AbilityFx.confetti({ x: b.pos.x, y: Math.max(0.3, b.pos.y), z: b.pos.z }, [tc, "#ffffff", "#ffd23f"], ours ? 140 : 40);
+    }
     this.phase = "point";
     this.phaseTimer = 2.2;
     this.lastPointReason = reason;

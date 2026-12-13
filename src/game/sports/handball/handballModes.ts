@@ -10,7 +10,7 @@ import type { Athlete, FlightInfo, TeamId } from "./handballTypes";
 import { aiShoot } from "./handballAI";
 import { rand, yawTowards } from "./handballMath";
 
-export type HandballModeId = "quick-match" | "free-play" | "training";
+export type HandballModeId = "quick-match" | "free-play" | "training" | "shootout";
 
 export interface ModeController {
   aiEnabled: boolean;
@@ -33,6 +33,8 @@ export function createModeController(sim: HandballSim): ModeController {
       return new FreePlayMode(sim);
     case "training":
       return new TrainingMode(sim);
+    case "shootout":
+      return new ShootoutMode(sim);
     default:
       return new QuickMatchMode(sim);
   }
@@ -522,5 +524,253 @@ class TrainingMode implements ModeController {
   onFlightEnded(f: FlightInfo) {
     if (f.kind === "shot") this.miss();
   }
+  checkOutOfBounds() {}
+}
+
+// ---------------------------------------------------------------------------- SHOOTOUT (arcade)
+const SHOOTOUT_BEST_KEY = "modulo-sport.shootout.best";
+
+/**
+ * Arcade survival duel against the keeper. Easy to start (just shoot), with
+ * hidden depth: corners and ability shots score more, the spot moves after
+ * every goal, the keeper sharpens and the shot clock shrinks. Three lives;
+ * chase your best score.
+ */
+class ShootoutMode implements ModeController {
+  aiEnabled = true;
+  fieldAI = false;
+  rulesEnforced = false;
+  allowBallCall = true;
+  magnus = 0.0009;
+  private lives = 3;
+  private points = 0;
+  private streak = 0;
+  private bestStreak = 0;
+  private goals = 0;
+  private shotClock = 7;
+  private attemptOpen = false;
+  private returnTimer = -1;
+  private started = false;
+  private ended = false;
+  private best = 0;
+
+  constructor(private sim: HandballSim) {
+    try {
+      this.best = Number(localStorage.getItem(SHOOTOUT_BEST_KEY) ?? 0) || 0;
+    } catch {
+      this.best = 0;
+    }
+  }
+
+  setupTeams() {
+    this.sim.addAI(1, 0, true);
+    getMatch().patch({ timed: false });
+    this.tuneKeeper();
+    this.publish();
+  }
+
+  private get level() {
+    return this.goals;
+  }
+
+  /** The keeper gets sharper with every goal you score. */
+  private tuneKeeper() {
+    const lv = this.level;
+    const base = this.sim.skill;
+    (this.sim as unknown as { skill: typeof base }).skill = {
+      ...base,
+      keeperSave: Math.min(0.86, 0.42 + lv * 0.035),
+      keeperReaction: Math.max(0.12, 0.3 - lv * 0.012),
+      keeperReach: Math.min(1.35, 0.98 + lv * 0.03),
+    };
+  }
+
+  private clockFor() {
+    return Math.max(4, 7 - this.level * 0.2);
+  }
+
+  private publish() {
+    const hearts = "♥".repeat(this.lives) + "♡".repeat(Math.max(0, 3 - this.lives));
+    const mult = Math.min(5, Math.max(1, this.streak));
+    getMatch().patch({
+      modeInfo: {
+        label: `Shootout ${hearts}`,
+        value: `${this.points} pts${mult > 1 ? ` · ×${mult}` : ""} · ${Math.max(0, this.shotClock).toFixed(1)}s${this.best ? ` · best ${this.best}` : ""}`,
+      },
+    });
+  }
+
+  /** New random spot on an arc outside the free-throw line; wider angles later. */
+  private newSpot() {
+    const s = this.sim;
+    const g = s.goals[1];
+    const maxAngle = Math.min(1.05, 0.35 + this.level * 0.07);
+    const a = rand(-maxAngle, maxAngle);
+    const d = s.geo.freeThrowRadius + rand(-0.2, 1.4);
+    const z = THREE.MathUtils.clamp(Math.sin(a) * d, -s.geo.width / 2 + 0.6, s.geo.width / 2 - 0.6);
+    const p = new THREE.Vector3(g.x - g.dir * Math.cos(a) * d, 0, z);
+    s.placeAthlete(s.human, p, yawTowards(p, new THREE.Vector3(g.x, 0, 0)));
+    s.giveBall(s.human, false);
+    this.shotClock = this.clockFor();
+    this.attemptOpen = true;
+    this.returnTimer = -1;
+  }
+
+  update(dt: number) {
+    const s = this.sim;
+    if (!this.started) {
+      this.started = true;
+      this.newSpot();
+      s.setPhase("countdown", 3);
+      return;
+    }
+    if (s.phase === "countdown") {
+      s.phaseTimer -= dt;
+      s.tickCountdown();
+      if (s.phaseTimer <= 0) {
+        AudioManager.whistle("short");
+        s.setPhase("live");
+      }
+      return;
+    }
+    if (s.phase === "ended") {
+      s.phaseTimer -= dt;
+      if (s.phaseTimer <= 0 && !this.ended) {
+        this.ended = true;
+        const record = this.points > this.best;
+        if (record) {
+          try {
+            localStorage.setItem(SHOOTOUT_BEST_KEY, String(this.points));
+          } catch {
+            /* private mode */
+          }
+        }
+        finish(
+          s,
+          record ? `New best · ${this.points} points` : `${this.points} points`,
+          [
+            { label: "Goals", value: String(this.goals) },
+            { label: "Best streak", value: String(this.bestStreak) },
+            { label: "Personal best", value: String(Math.max(this.best, this.points)) },
+          ],
+          null,
+        );
+      }
+      return;
+    }
+    if (s.phase === "goal") {
+      s.phaseTimer -= dt;
+      if (s.phaseTimer <= 0) {
+        this.newSpot();
+        s.setPhase("live");
+      }
+      this.publish();
+      return;
+    }
+    // Live: shot clock runs while you hold the ball.
+    if (this.attemptOpen && s.ball.holder === s.human) {
+      this.shotClock -= dt;
+      if (this.shotClock <= 0) {
+        this.loseLife("Too slow!", "Shot clock expired");
+        return;
+      }
+    }
+    // Ball loose without a resolved attempt (wide, blocked, dropped): count it as a miss.
+    if (s.ball.holder !== s.human) {
+      if (this.returnTimer < 0) this.returnTimer = 2.6;
+      this.returnTimer -= dt;
+      const settled = s.ball.vel.length() < 1.5 || Math.abs(s.ball.pos.x) > s.geo.length / 2;
+      if (this.returnTimer <= 0 || (settled && this.returnTimer < 1.8)) {
+        if (this.attemptOpen) this.loseLife("Missed", "Hit the target, not the wall");
+        else if (s.phase === "live") this.newSpot();
+      }
+    }
+    this.publish();
+  }
+
+  private loseLife(title: string, subtitle: string) {
+    const s = this.sim;
+    if (!this.attemptOpen) return;
+    this.attemptOpen = false;
+    this.lives--;
+    this.streak = 0;
+    AudioManager.play("post", 0.5);
+    CameraEffects.impulse(0.1);
+    if (this.lives <= 0) {
+      getMatch().toast({ kind: "achievement", title: "Game over", subtitle: `${this.points} points · ${this.goals} goals` });
+      AudioManager.whistle("final");
+      s.setPhase("ended", 2.2);
+    } else {
+      getMatch().toast({ kind: "warning", title, subtitle: `${subtitle} · ${this.lives} ${this.lives === 1 ? "life" : "lives"} left` });
+      s.setPhase("goal", 1.1);
+    }
+    this.publish();
+  }
+
+  onGoal(team: TeamId, _scorer: Athlete | null, flight: FlightInfo | null) {
+    const s = this.sim;
+    if (!this.attemptOpen || team !== s.human.team) return;
+    const g = s.goals[1];
+    const legal = !flight || s.goalAreaDistance(flight.origin, g) > 0;
+    if (!legal) {
+      this.loseLife("Goal area!", "Shoot from outside the line");
+      return;
+    }
+    this.attemptOpen = false;
+    this.goals++;
+    this.streak++;
+    this.bestStreak = Math.max(this.bestStreak, this.streak);
+    s.score[team]++;
+    s.human.stats.goals++;
+    const p = s.ball.pos;
+    const gw = s.geo.goalWidth / 2;
+    const gh = s.cfg.rules.goal.height;
+    const corner = Math.abs(p.z) > gw - 0.45 && (p.y > gh - 0.55 || p.y < 0.45);
+    const special = !!flight?.special;
+    const mult = Math.min(5, this.streak);
+    let pts = 100 * mult;
+    const tags: string[] = [];
+    if (corner) {
+      pts = Math.round(pts * 1.5);
+      tags.push("Top corner");
+    }
+    if (special) {
+      pts = Math.round(pts * 1.3);
+      tags.push("Ability shot");
+    }
+    // Quick release bonus: reward decisive shots.
+    if (this.shotClock > this.clockFor() - 2) {
+      pts += 50;
+      tags.push("Quick release");
+    }
+    this.points += pts;
+    // Every 5 goals: bonus life (max 3).
+    if (this.goals % 5 === 0 && this.lives < 3) {
+      this.lives++;
+      tags.push("+1 life");
+    }
+    getMatch().toast({ kind: "goal", title: `+${pts}`, subtitle: [mult > 1 ? `Streak ×${mult}` : "Goal!", ...tags].join(" · ") });
+    AudioManager.whistle("short");
+    AudioManager.applause(Math.min(1, 0.5 + this.streak * 0.1));
+    AudioManager.play("chime", 1, undefined, Math.min(8, this.streak + 2));
+    CameraEffects.impulse(corner ? 0.26 : 0.18);
+    this.tuneKeeper();
+    s.ball.flight = null;
+    s.setPhase("goal", 1.3);
+    this.publish();
+  }
+
+  onSave(keeper: Athlete) {
+    this.loseLife("Saved!", `${keeper.name} reads it`);
+  }
+
+  onFlightEnded(f: FlightInfo) {
+    // A shot that ended without a goal or save (post, wide) is a miss.
+    if (f.kind === "shot" && this.attemptOpen && this.sim.phase === "live") {
+      // Give the ball a moment to roll in off the post before ruling it out.
+      this.returnTimer = Math.min(this.returnTimer < 0 ? 1.2 : this.returnTimer, 1.2);
+    }
+  }
+
   checkOutOfBounds() {}
 }
