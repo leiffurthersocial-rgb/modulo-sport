@@ -90,3 +90,17 @@ describe("on fire", () => {
     expect(scorer.onFire).toBe(0);
   });
 });
+
+describe("golden ball", () => {
+  it("makes the next goal count double, once", () => {
+    const { sim } = makeHandball("quick-match");
+    const mode = (sim as unknown as { mode: { onGoal(t: number, s: unknown, f: unknown): void; update(dt: number): void } }).mode;
+    mode.update(DT);
+    sim.goldenBall = true;
+    mode.onGoal(0, sim.human, null);
+    expect(sim.score[0]).toBe(2);
+    expect(sim.goldenBall).toBe(false);
+    mode.onGoal(0, sim.human, null);
+    expect(sim.score[0]).toBe(3);
+  });
+});

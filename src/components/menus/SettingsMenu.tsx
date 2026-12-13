@@ -78,6 +78,13 @@ export function SettingsMenu({ overlay }: { overlay?: boolean }) {
                 value={s.botAbilities}
                 onChange={(v) => s.set("botAbilities", v)}
               />
+              <SectionTitle>Arcade</SectionTitle>
+              <Toggle
+                label="Arcade twists"
+                note="On Fire: score twice in a row and your shots catch fire. Golden Ball (handball): now and then the next goal counts double."
+                value={s.arcadeTwists}
+                onChange={(v) => s.set("arcadeTwists", v)}
+              />
             </>
           )}
           {tab === "controls" && (

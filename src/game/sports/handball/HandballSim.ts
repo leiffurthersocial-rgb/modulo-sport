@@ -84,6 +84,8 @@ export class HandballSim {
   humanActionCooldown = 0;
   passStreak = 0;
   goalStreak = 0;
+  /** Arcade twist: the next goal counts double. */
+  goldenBall = false;
   private flightCounter = 0;
   private uiTimer = 0;
   private listeners = new Set<(e: SimEvent) => void>();

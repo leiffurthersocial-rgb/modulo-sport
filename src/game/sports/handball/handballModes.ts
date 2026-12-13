@@ -4,6 +4,7 @@ import { CameraEffects } from "@/game/core/CameraEffects";
 import { InputManager } from "@/game/core/InputManager";
 import { playerRuntime } from "@/game/player/playerRuntime";
 import { getApp } from "@/stores/appStore";
+import { getSettings } from "@/stores/settingsStore";
 import { getMatch, type MatchResult } from "@/stores/matchStore";
 import type { HandballSim } from "./HandballSim";
 import type { Athlete, FlightInfo, TeamId } from "./handballTypes";
@@ -216,6 +217,7 @@ function standardPhases(sim: HandballSim, dt: number, onGoalEnd: () => void, tim
 
 // ---------------------------------------------------------------------------- QUICK MATCH
 class QuickMatchMode implements ModeController {
+  private goldenIn = rand(45, 75);
   private lastScorer: Athlete | null = null;
   private scorerRun = 0;
   aiEnabled = true;
@@ -250,6 +252,16 @@ class QuickMatchMode implements ModeController {
       this.start();
       return;
     }
+    // Golden Ball: every minute or so of live play, the next goal counts double.
+    if (getSettings().arcadeTwists && s.phase === "live" && !s.goldenBall) {
+      this.goldenIn -= dt;
+      if (this.goldenIn <= 0) {
+        s.goldenBall = true;
+        getMatch().toast({ kind: "streak", title: "GOLDEN BALL", subtitle: "The next goal counts double" });
+        AudioManager.play("chime", 1, undefined, 6);
+        AbilityFx.burst(s.ball.pos, "#ffd23f", 1.2, true);
+      }
+    }
     // On Fire: every shot is a hot shot until it runs out or the other team scores.
     for (const a of s.athletes) {
       if (a.onFire <= 0) continue;
@@ -283,6 +295,12 @@ class QuickMatchMode implements ModeController {
   onGoal(team: TeamId, scorer: Athlete | null, flight: FlightInfo | null) {
     const s = this.sim;
     s.score[team]++;
+    if (s.goldenBall) {
+      s.score[team]++;
+      s.goldenBall = false;
+      this.goldenIn = rand(55, 90);
+      getMatch().toast({ kind: team === s.human.team ? "streak" : "warning", title: "Double goal!", subtitle: "Golden Ball" });
+    }
     if (scorer) {
       scorer.stats.goals++;
       const lp = s.ball.lastPass;
@@ -296,7 +314,10 @@ class QuickMatchMode implements ModeController {
     // Arcade streak: the same player scoring twice in a row catches fire.
     const other = team === 0 ? 1 : 0;
     for (const a of s.athletes) if (a.team === other) a.onFire = 0; // conceding puts the fire out
-    if (scorer && scorer === this.lastScorer) {
+    if (!getSettings().arcadeTwists) {
+      this.lastScorer = null;
+      this.scorerRun = 0;
+    } else if (scorer && scorer === this.lastScorer) {
       this.scorerRun++;
       if (this.scorerRun === 2 && scorer.role === "field") {
         scorer.onFire = 25;

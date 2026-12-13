@@ -55,6 +55,8 @@ export interface Settings {
   nameTags: boolean;
   /** AI classmates use their abilities too. */
   botAbilities: boolean;
+  /** Arcade twists: On Fire streaks and the Golden Ball. */
+  arcadeTwists: boolean;
   /** Position and size of each on-screen touch button. */
   touchLayout: TouchLayout;
   /** Size multiplier for all touch buttons. */
@@ -89,6 +91,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showHands: true,
   nameTags: true,
   botAbilities: false,
+  arcadeTwists: true,
   touchLayout: DEFAULT_TOUCH_LAYOUT,
   touchButtonScale: 1,
   stickScale: 1,

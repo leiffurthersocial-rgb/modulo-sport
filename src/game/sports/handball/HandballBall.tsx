@@ -33,11 +33,31 @@ function handballGeometry(radius: number, colors: [string, string]) {
   });
 }
 
+const GOLD = "#ffc83a";
+
 export function HandballBall({ sim, spec }: { sim: HandballSim; spec: BallSpec }) {
   const greybox = useDebug((d) => d.greybox);
   const body = useRef<RapierRigidBody>(null);
   const geometry = useMemo(() => handballGeometry(spec.radius, spec.colors), [spec.radius, spec.colors]);
   const lastSound = useRef(0);
+  const ballMat = useRef<THREE.MeshStandardMaterial>(null);
+  // Golden Ball: gilded, glowing ball while the next goal counts double.
+  useFrame(() => {
+    const m = ballMat.current;
+    if (!m || greybox) return;
+    if (sim.goldenBall) {
+      m.color.set(GOLD);
+      m.emissive.set(GOLD);
+      m.emissiveIntensity = 0.35 + Math.sin(performance.now() / 120) * 0.15;
+      m.metalness = 0.6;
+      m.roughness = 0.3;
+    } else if (m.metalness !== 0) {
+      m.color.set("#ffffff");
+      m.emissiveIntensity = 0;
+      m.metalness = 0;
+      m.roughness = 0.55;
+    }
+  });
 
   useEffect(() => {
     sim.setBallBody(body.current);
@@ -77,7 +97,7 @@ export function HandballBall({ sim, spec }: { sim: HandballSim; spec: BallSpec }
         collisionGroups={Groups.ball}
       />
       <mesh castShadow geometry={geometry}>
-        <meshStandardMaterial vertexColors={!greybox} color={greybox ? "#b8b8b8" : "#ffffff"} roughness={0.55} key={greybox ? "g" : "t"} />
+        <meshStandardMaterial ref={ballMat} vertexColors={!greybox} color={greybox ? "#b8b8b8" : "#ffffff"} roughness={0.55} key={greybox ? "g" : "t"} />
       </mesh>
     </RigidBody>
     </>

@@ -526,7 +526,7 @@ export class VolleyballSim {
     }
     if (this.fireRun.a === a) this.fireRun.n++;
     else this.fireRun = { a, n: 1 };
-    if (this.fireRun.n === 2) {
+    if (this.fireRun.n === 2 && getSettings().arcadeTwists) {
       a.onFire = 30;
       const ours = a.team === this.human.team;
       getMatch().toast({
