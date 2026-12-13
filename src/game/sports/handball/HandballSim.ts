@@ -601,6 +601,7 @@ export class HandballSim {
     this.throwBall(h, from, vel, isShot ? "shot" : "loose", null, spin);
     CameraEffects.impulse(0.06 + charge * 0.12);
     CameraEffects.kickFov(charge * 3);
+    if (isShot && charge > 0.75) CameraEffects.punch((charge - 0.75) * 4);
     if (charge > 0.6) AudioManager.play("impact", 0.25 * charge);
     this.humanActionCooldown = 0.25;
   }

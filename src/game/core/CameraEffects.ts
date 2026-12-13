@@ -11,7 +11,11 @@ class CameraEffectsImpl {
   private fovKick = 0;
   private slowMoUntil = 0;
   private slowMoScale = 1;
+  private hitStopUntil = 0;
+  private inHitStop = false;
   private t = 0;
+  /** 0..1 lens punch (chromatic aberration) read by the post-processing pass. */
+  punchAmount = 0;
   /** Current simulation time scale (1 = real time). */
   timeScale = 1;
   /** Offsets computed by the last update(); read by camera controllers. */
@@ -45,7 +49,23 @@ class CameraEffectsImpl {
     if (this.slowMoScale !== scale) this.slowMoScale = scale;
   }
 
+  /**
+   * Impact frame for big hits: a split-second freeze, a lens punch and a
+   * shake. strength 0..1. Respects Reduced Motion.
+   */
+  punch(strength: number) {
+    if (getSettings().reducedMotion) return;
+    const k = Math.max(0, Math.min(1, strength));
+    this.hitStopUntil = Math.max(this.hitStopUntil, performance.now() + 35 + 55 * k);
+    this.punchAmount = Math.max(this.punchAmount, 0.4 + 0.6 * k);
+    this.trauma = Math.min(1, this.trauma + 0.12 + 0.2 * k);
+    this.fovKick = Math.max(this.fovKick, 2 + 4 * k);
+  }
+
   clear() {
+    this.punchAmount = 0;
+    this.hitStopUntil = 0;
+    this.inHitStop = false;
     this.trauma = 0;
     this.fovKick = 0;
     this.slowMoUntil = 0;
@@ -57,8 +77,18 @@ class CameraEffectsImpl {
     this.t += realDelta;
     const now = performance.now();
     const target = (now < this.slowMoUntil ? this.slowMoScale : 1) * getDebug().timeScale;
-    // Ease in/out of slow motion.
-    this.timeScale += (target - this.timeScale) * Math.min(1, realDelta * (target < this.timeScale ? 14 : 4));
+    if (now < this.hitStopUntil) {
+      // Hit-stop: near-freeze, snapping straight back afterwards.
+      this.timeScale = 0.05;
+      this.inHitStop = true;
+    } else if (this.inHitStop) {
+      this.inHitStop = false;
+      this.timeScale = target;
+    } else {
+      // Ease in/out of slow motion.
+      this.timeScale += (target - this.timeScale) * Math.min(1, realDelta * (target < this.timeScale ? 14 : 4));
+    }
+    this.punchAmount = Math.max(0, this.punchAmount - realDelta * 4);
     this.trauma = Math.max(0, this.trauma - realDelta * 1.8);
     this.fovKick = Math.max(0, this.fovKick - realDelta * 12);
     const shake = this.trauma * this.trauma;

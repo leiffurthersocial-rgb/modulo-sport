@@ -829,6 +829,7 @@ export class VolleyballSim {
     if (kind === "spike" && a.isHuman) {
       CameraEffects.impulse(0.18 + (b.special === "thunder" ? 0.25 : 0));
       CameraEffects.kickFov(b.special === "thunder" ? 6 : 3);
+      CameraEffects.punch(b.special ? 1 : clamp((power - 12) / 10, 0.25, 0.8));
     }
     return true;
   }
