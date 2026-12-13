@@ -2362,6 +2362,17 @@ export class VolleyballSim {
     const practice = this.cfg.modeId === "spike-practice";
     const won = practice ? null : this.score[h.team] > this.score[this.other(h.team)];
     const rating = Math.round(Math.max(3, Math.min(10, 6 + st.kills * 0.5 + st.aces * 0.6 + st.blocks * 0.6 + st.digs * 0.25 + st.sets * 0.1 - st.errors * 0.4 + (won ? 0.6 : won === false ? -0.4 : 0))) * 10) / 10;
+    let practiceBest = 0;
+    let practiceRecord = false;
+    if (practice) {
+      try {
+        practiceBest = Number(localStorage.getItem("modulo-sport.spike-practice.best") ?? 0) || 0;
+        practiceRecord = this.practice.points > practiceBest;
+        if (practiceRecord) localStorage.setItem("modulo-sport.spike-practice.best", String(this.practice.points));
+      } catch {
+        /* storage unavailable */
+      }
+    }
     const result: MatchResult = {
       modeId: this.cfg.modeId,
       score: practice ? [this.practice.points, 0] : [this.score[0], this.score[1]],
@@ -2370,7 +2381,7 @@ export class VolleyballSim {
       teamShots: [0, 0],
       durationPlayed: this.time,
       rating,
-      headline: practice ? `${this.practice.points} points` : won ? "Set won!" : "Set lost",
+      headline: practice ? (practiceRecord ? `New best · ${this.practice.points} points` : `${this.practice.points} points`) : won ? "Set won!" : "Set lost",
       rows: practice
         ? [
             ["Points", this.practice.points],
@@ -2379,6 +2390,7 @@ export class VolleyballSim {
             ["Spikes", this.practice.attempts],
             ["Kill rate", `${this.practice.attempts ? Math.round((this.practice.kills / this.practice.attempts) * 100) : 0}%`],
             ["Best streak", this.practice.best],
+            ["Personal best", Math.max(practiceBest, this.practice.points)],
           ]
         : [
             ["Kills", st.kills],
