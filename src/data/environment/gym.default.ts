@@ -162,7 +162,7 @@ export const defaultGym: GymConfig = {
     fog: { color: "#d9dcde", near: 38, far: 90 },
   },
   markings: [
-    { sportId: "handball", color: "#f7f7f2", order: 3, lineWidth: 0.05, visible: true, fill: { color: "#1f7f68", opacity: 0.4 } },
+    { sportId: "handball", color: "#f7f7f2", order: 3, lineWidth: 0.05, visible: true, fill: { color: "#23866a", opacity: 0.78 } },
     { sportId: "volleyball", color: "#ffffff", order: 2, lineWidth: 0.05, visible: true, fill: { color: "#d9481f", opacity: 0.82 } },
     { sportId: "basketball", color: "#e2463c", order: 1, lineWidth: 0.05, visible: true },
   ],
