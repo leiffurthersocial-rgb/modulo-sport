@@ -48,3 +48,22 @@ describe("volleyball hits clear the net", () => {
     expect(ok).toBeGreaterThanOrEqual(118);
   });
 });
+
+describe("volleyball on fire", () => {
+  it("two kills in a row by one player light them up; losing a point puts it out", () => {
+    const sim = makeSim();
+    type Priv = { phase: string; pointTo(team: number, reason: string, credit: unknown): void };
+    const p = sim as unknown as Priv;
+    const me = sim.human;
+    const them = me.team === 0 ? 1 : 0;
+    p.phase = "rally";
+    p.pointTo(me.team, "Kill", { a: me, stat: "kills" });
+    expect(me.onFire).toBe(0);
+    p.phase = "rally";
+    p.pointTo(me.team, "Kill", { a: me, stat: "kills" });
+    expect(me.onFire).toBeGreaterThan(0);
+    p.phase = "rally";
+    p.pointTo(them, "Out", null);
+    expect(me.onFire).toBe(0);
+  });
+});

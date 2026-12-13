@@ -95,6 +95,8 @@ export interface VAthlete {
   ability: AbilityState<VolleyballAbilityDef> | null;
   abilityFlash: number;
   hotHand: number;
+  /** Rally seconds left "On Fire" (arcade streak: every attack is a hot attack). */
+  onFire: number;
   /** UI: this athlete should play the ball now. */
   highlight: boolean;
   stats: VStats;
@@ -315,6 +317,7 @@ export class VolleyballSim {
           : null,
       abilityFlash: 0,
       hotHand: 0,
+      onFire: 0,
       highlight: false,
       stats: emptyVStats(),
     };
@@ -508,6 +511,33 @@ export class VolleyballSim {
     this.score = [t - 1, Math.max(0, t - 4)];
   }
 
+  private fireRun: { a: VAthlete | null; n: number } = { a: null, n: 0 };
+
+  /**
+   * Arcade streak: the same player winning two points in a row with a kill,
+   * ace or block catches fire; losing a point puts that team's fire out.
+   */
+  private fireStreak(team: VTeam, a: VAthlete | null, stat: keyof VStats | undefined) {
+    for (const x of this.athletes) if (x.team !== team) x.onFire = 0;
+    const scored = !!a && a.team === team && (stat === "kills" || stat === "aces" || stat === "blocks");
+    if (!scored) {
+      this.fireRun = { a: null, n: 0 };
+      return;
+    }
+    if (this.fireRun.a === a) this.fireRun.n++;
+    else this.fireRun = { a, n: 1 };
+    if (this.fireRun.n === 2) {
+      a.onFire = 30;
+      const ours = a.team === this.human.team;
+      getMatch().toast({
+        kind: ours ? "streak" : "warning",
+        title: a.isHuman ? "YOU'RE ON FIRE!" : `${a.name} is on fire!`,
+        subtitle: a.isHuman ? "Every attack is a hot attack" : ours ? "Set the hot hitter" : "Block them!",
+      });
+      AbilityFx.burst(a.pos, "#ff8a1f", 1.4, true);
+    }
+  }
+
   private pointTo(team: VTeam, reason: string, credit?: { a: VAthlete | null; stat: keyof VStats } | null) {
     if (this.phase !== "rally" && this.phase !== "serve") return;
     const b = this.ball;
@@ -533,6 +563,7 @@ export class VolleyballSim {
     if (this.cfg.modeId === "spike-practice") return;
     this.score[team]++;
     getMatch().toast({ kind: forHuman ? "goal" : "warning", title: `Point ${this.teamNames[team]}`, subtitle: reason });
+    this.fireStreak(team, credit?.a ?? null, credit?.stat);
     AudioManager.applause(forHuman ? 0.7 : 0.3);
     if (forHuman && credit?.a?.isHuman && (credit.stat === "kills" || credit.stat === "aces" || credit.stat === "blocks")) {
       CameraEffects.impulse(0.22);
@@ -1508,6 +1539,12 @@ export class VolleyballSim {
       a.hitCooldown = Math.max(0, a.hitCooldown - dt);
     }
     const live = this.phase === "rally" || this.phase === "serve";
+    // On Fire: keep the hot hand topped up while it lasts.
+    for (const a of this.athletes) {
+      if (a.onFire <= 0) continue;
+      if (live) a.onFire = Math.max(0, a.onFire - dt);
+      a.hotHand = Math.max(a.hotHand, 0.5);
+    }
     for (const a of this.athletes) if (!a.isHuman && a.ability) this.updateAiAbility(a, dt, live);
     const h = this.human;
     const s = h.ability;
@@ -2342,7 +2379,7 @@ export class VolleyballSim {
     const ab = h.ability;
     fpHands.glowColor = ab?.def.color ?? "#ffffff";
     fpHands.glow = ab && (ab.armed || ab.active) ? 1 : h.hotHand > 0 ? 0.6 : 0;
-    if (h.hotHand > 0 && !(ab?.armed || ab?.active)) fpHands.glowColor = "#ffd23f";
+    if (h.hotHand > 0 && !(ab?.armed || ab?.active)) fpHands.glowColor = h.onFire > 0 ? "#ff7a1a" : "#ffd23f";
     if (b.held === h) {
       fpHands.grip = b.pos;
       fpHands.gripHand = "left";
