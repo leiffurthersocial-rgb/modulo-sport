@@ -153,18 +153,28 @@ export function FirstPersonHands() {
 
   const mats = useMemo(
     () => ({
-      sleeve: new THREE.MeshStandardMaterial({ color: fpHands.sleeve, roughness: 0.6 }),
-      joint: new THREE.MeshStandardMaterial({ color: "#2b2f35", roughness: 0.45, metalness: 0.2 }),
-      skin: new THREE.MeshStandardMaterial({ color: fpHands.skin, roughness: 0.55 }),
+      // Jersey knit: rough with a soft fabric sheen.
+      sleeve: new THREE.MeshPhysicalMaterial({ color: fpHands.sleeve, roughness: 0.82, sheen: 1, sheenRoughness: 0.6, sheenColor: new THREE.Color("#ffffff") }),
+      // Sweatband.
+      joint: new THREE.MeshPhysicalMaterial({ color: "#f1f1ee", roughness: 0.95, sheen: 1, sheenRoughness: 0.8, sheenColor: new THREE.Color("#ffffff") }),
+      // Skin: warm sheen fakes light scattering under the skin at grazing angles.
+      skin: new THREE.MeshPhysicalMaterial({ color: fpHands.skin, roughness: 0.48, sheen: 0.7, sheenRoughness: 0.45, sheenColor: new THREE.Color("#ff7a5c") }),
     }),
     [],
   );
   const geo = useMemo(
     () => ({
-      upper: new THREE.CylinderGeometry(0.044, 0.05, 1, 14, 1, true),
-      fore: new THREE.CylinderGeometry(0.031, 0.041, 1, 14, 1, true),
-      joint: new THREE.SphereGeometry(1, 14, 10),
-      palm: new THREE.BoxGeometry(0.078, 0.088, 0.028),
+      upper: new THREE.CylinderGeometry(0.041, 0.047, 1, 20, 1, true),
+      sleeve: new THREE.CylinderGeometry(0.052, 0.06, 1, 22, 1, true),
+      fore: new THREE.CylinderGeometry(0.03, 0.04, 1, 20, 1, true),
+      band: new THREE.CylinderGeometry(0.036, 0.037, 1, 20, 1, false),
+      joint: new THREE.SphereGeometry(1, 20, 14),
+      palm: (() => {
+        // Rounded palm instead of a box.
+        const g = new THREE.SphereGeometry(1, 20, 14);
+        g.scale(0.041, 0.05, 0.017);
+        return g;
+      })(),
       finger: (() => {
         const g = new THREE.CapsuleGeometry(0.0105, 0.05, 4, 8);
         g.translate(0, 0.036, 0);
@@ -273,10 +283,12 @@ export function FirstPersonHands() {
     const thumbSide = side === 0 ? 1 : -1;
     return (
       <group key={side}>
-        <mesh ref={reg("upper")} geometry={geo.upper} material={mats.sleeve} frustumCulled={false} />
-        <mesh ref={reg("elbow")} geometry={geo.joint} material={mats.joint} scale={0.046} frustumCulled={false} />
-        <mesh ref={reg("fore")} geometry={geo.fore} material={mats.sleeve} frustumCulled={false} />
-        <mesh ref={reg("wrist")} geometry={geo.joint} material={mats.joint} scale={0.034} frustumCulled={false} />
+        <mesh ref={reg("upper")} geometry={geo.upper} material={mats.skin} frustumCulled={false} />
+        <mesh ref={reg("sleeve")} geometry={geo.sleeve} material={mats.sleeve} frustumCulled={false} />
+        <mesh ref={reg("elbow")} geometry={geo.joint} material={mats.skin} scale={0.043} frustumCulled={false} />
+        <mesh ref={reg("fore")} geometry={geo.fore} material={mats.skin} frustumCulled={false} />
+        <mesh ref={reg("wrist")} geometry={geo.joint} material={mats.skin} scale={0.03} frustumCulled={false} />
+        <mesh ref={reg("band")} geometry={geo.band} material={mats.joint} frustumCulled={false} />
         <group ref={reg("hand")}>
           <mesh geometry={geo.palm} material={mats.skin} position={[0, 0.05, 0]} frustumCulled={false} />
           {[-0.027, -0.009, 0.009, 0.027].map((x, i) => (
@@ -321,6 +333,9 @@ const _yy = new THREE.Vector3();
 const _z = new THREE.Vector3();
 
 /** Two-bone IK + hand orientation for one arm. */
+const _sl = new THREE.Vector3();
+const _sl2 = new THREE.Vector3();
+
 function layoutArm(side: number, arm: ArmState, p: Record<string, THREE.Object3D | null>, f: Array<THREE.Object3D | null>) {
   const sx = side === 0 ? 1 : -1;
   _s.set(...SHOULDER[side]);
@@ -344,7 +359,11 @@ function layoutArm(side: number, arm: ArmState, p: Record<string, THREE.Object3D
   _e.copy(_s).addScaledVector(_dir, a).addScaledVector(_pole, h);
 
   if (p.upper) segment(p.upper, _s, _e);
+  // Short jersey sleeve over the top ~60 % of the upper arm.
+  if (p.sleeve) segment(p.sleeve, _s, _sl.copy(_s).lerp(_e, 0.6));
   if (p.fore) segment(p.fore, _e, _w);
+  // Sweatband just above the wrist.
+  if (p.band) segment(p.band, _sl.copy(_w).lerp(_e, 0.2), _sl2.copy(_w).lerp(_e, 0.04));
   p.elbow?.position.copy(_e);
   p.wrist?.position.copy(_w);
   const hand = p.hand;

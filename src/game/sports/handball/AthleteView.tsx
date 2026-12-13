@@ -57,13 +57,15 @@ export function AthleteView({ athlete, color }: { athlete: Athlete; color: strin
     const k = glow.current;
     const t = performance.now();
     if (marker.current) {
-      marker.current.position.y = h + 0.35 + k * 0.1 + Math.sin(t / 300 + athlete.ai.personality.phase) * 0.03;
-      marker.current.scale.setScalar(1 + k * 0.9);
-      // Fade the head marker out for players right next to the camera.
+      // Fade the head marker out for players right next to the camera (the
+      // floor ring still shows a close pass target).
       const near = Math.hypot(athlete.pos.x - playerRuntime.position.x, athlete.pos.z - playerRuntime.position.z);
       const fade = THREE.MathUtils.clamp((near - 2.2) / 2, 0, 1);
-      (marker.current.material as THREE.MeshBasicMaterial).opacity = Math.max(fade, k);
-      marker.current.visible = fade > 0.02 || k > 0.02;
+      const kk = k * THREE.MathUtils.clamp((near - 1.5) / 3, 0, 1);
+      marker.current.position.y = h + 0.35 + kk * 0.1 + Math.sin(t / 300 + athlete.ai.personality.phase) * 0.03;
+      marker.current.scale.setScalar(1 + kk * 0.9);
+      (marker.current.material as THREE.MeshBasicMaterial).opacity = Math.max(fade, kk);
+      marker.current.visible = fade > 0.02 || kk > 0.02;
     }
     if (aura.current) {
       const s = athlete.ability;
