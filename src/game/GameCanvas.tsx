@@ -15,6 +15,7 @@ import { InputManager } from "./core/InputManager";
 import { AudioManager } from "./core/audio/AudioManager";
 import { CameraEffects } from "./core/CameraEffects";
 import { MenuCameraRig } from "./MenuCameraRig";
+import { PostFx } from "./PostFx";
 import { SportGame } from "./sports/registry/SportGame";
 import { CharacterShowcase } from "./characters/CharacterShowcase";
 import { useGLTF } from "@react-three/drei";
@@ -63,6 +64,7 @@ export function GameCanvas() {
         </Physics>
       </Suspense>
       <FrameServices />
+      <PostFx level={profile.post} />
       {showFps && <Stats className="!left-auto !right-0" />}
     </Canvas>
   );

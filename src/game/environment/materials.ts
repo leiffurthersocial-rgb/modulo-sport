@@ -38,7 +38,7 @@ export function greyOf(color: THREE.ColorRepresentation) {
   return new THREE.Color(v, v, v);
 }
 
-export function createMaterial(spec: MaterialSpec, textures: boolean, greybox = false): THREE.MeshStandardMaterial {
+export function createMaterial(spec: MaterialSpec, textures: boolean, greybox = false, hi = false): THREE.MeshStandardMaterial {
   if (greybox) {
     const g = new THREE.MeshStandardMaterial({
       color: spec.textures?.map?.includes("floor") ? greyOf("#c9a77c") : greyOf(spec.color),
@@ -55,11 +55,13 @@ export function createMaterial(spec: MaterialSpec, textures: boolean, greybox = 
     }
     return g;
   }
-  const m = new THREE.MeshStandardMaterial({
-    color: spec.color,
-    roughness: spec.roughness,
-    metalness: spec.metalness ?? 0,
-  });
+  const base = { color: spec.color, roughness: spec.roughness, metalness: spec.metalness ?? 0 };
+  // High quality: lacquered surfaces get a real clearcoat layer that mirrors the hall lights.
+  const m: THREE.MeshStandardMaterial =
+    hi && spec.clearcoat
+      ? new THREE.MeshPhysicalMaterial({ ...base, clearcoat: spec.clearcoat, clearcoatRoughness: 0.08 })
+      : new THREE.MeshStandardMaterial(base);
+  if (!hi && spec.clearcoat) m.roughness = Math.max(0.2, spec.roughness - 0.08); // fake some gloss cheaply
   if (spec.emissive) {
     m.emissive = new THREE.Color(spec.emissive);
     m.emissiveIntensity = spec.emissiveIntensity ?? 1;
@@ -71,28 +73,29 @@ export function createMaterial(spec: MaterialSpec, textures: boolean, greybox = 
   const t = spec.textures;
   if (textures && t) {
     const done = () => (m.needsUpdate = true);
-    if (t.map) m.map = loadTexture(t.map, true, done);
+    const res = (url: string) => (hi && t.hiRes ? url.replace(/\.jpg$/, "_2k.jpg") : url);
+    if (t.map) m.map = loadTexture(res(t.map), true, done);
     if (t.normalMap) {
-      m.normalMap = loadTexture(t.normalMap, false, done);
+      m.normalMap = loadTexture(res(t.normalMap), false, done);
       const s = t.normalScale ?? 1;
       m.normalScale.set(s, s);
     }
-    if (t.roughnessMap) m.roughnessMap = loadTexture(t.roughnessMap, false, done);
+    if (t.roughnessMap) m.roughnessMap = loadTexture(res(t.roughnessMap), false, done);
   } else if (t && !textures) {
     // Without textures, approximate the average colour of the texture.
-    if (t.map?.includes("floor")) m.color.set("#c9a77c");
+    if (t.map?.includes("floor")) m.color.set("#c08a4e");
   }
   return m;
 }
 
-export function useGymMaterials(gym: GymConfig, textures: boolean, greybox = false): Record<MaterialId, THREE.MeshStandardMaterial> {
+export function useGymMaterials(gym: GymConfig, textures: boolean, greybox = false, hi = false): Record<MaterialId, THREE.MeshStandardMaterial> {
   const materials = useMemo(() => {
     const out = {} as Record<MaterialId, THREE.MeshStandardMaterial>;
-    for (const id of Object.keys(gym.materials) as MaterialId[]) out[id] = createMaterial(gym.materials[id], textures, greybox);
+    for (const id of Object.keys(gym.materials) as MaterialId[]) out[id] = createMaterial(gym.materials[id], textures, greybox, hi);
     // Glass should not darken what's behind it and must not write depth for the frosted look.
     out.glass.depthWrite = true;
     return out;
-  }, [gym, textures, greybox]);
+  }, [gym, textures, greybox, hi]);
 
   useEffect(() => () => Object.values(materials).forEach((m) => m.dispose()), [materials]);
   return materials;

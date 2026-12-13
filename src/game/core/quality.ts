@@ -9,12 +9,14 @@ export interface QualityProfile {
   shadowMapSize: number;
   /** Max number of extra decorative props / instanced details. */
   detail: 0 | 1 | 2;
+  /** Post-processing: 0 none, 1 bloom + grade + vignette + SMAA, 2 also ambient occlusion. */
+  post: 0 | 1 | 2;
 }
 
 export const QUALITY_PRESETS: Record<QualityLevel, QualityProfile> = {
-  low: { dpr: [0.75, 1], antialias: false, textures: false, environmentMap: false, shadowMapSize: 512, detail: 0 },
-  medium: { dpr: [1, 1.5], antialias: true, textures: true, environmentMap: true, shadowMapSize: 1024, detail: 1 },
-  high: { dpr: [1, 2], antialias: true, textures: true, environmentMap: true, shadowMapSize: 2048, detail: 2 },
+  low: { dpr: [0.75, 1], antialias: false, textures: false, environmentMap: false, shadowMapSize: 512, detail: 0, post: 0 },
+  medium: { dpr: [1, 1.5], antialias: true, textures: true, environmentMap: true, shadowMapSize: 1024, detail: 1, post: 1 },
+  high: { dpr: [1, 2], antialias: true, textures: true, environmentMap: true, shadowMapSize: 2048, detail: 2, post: 2 },
 };
 
 /** Battery saver: frame-rate caps (in a live match / in menus or paused). */
@@ -24,7 +26,7 @@ export const BATTERY_SAVER_FPS = { game: 30, idle: 15 };
 export function effectiveProfile(q: QualityLevel, batterySaver: boolean): QualityProfile {
   const p = QUALITY_PRESETS[q];
   if (!batterySaver) return p;
-  return { ...p, dpr: [0.7, 1], antialias: false, environmentMap: false, detail: Math.min(p.detail, 1) as 0 | 1 };
+  return { ...p, dpr: [0.7, 1], antialias: false, environmentMap: false, detail: Math.min(p.detail, 1) as 0 | 1, post: 0 };
 }
 
 export function shadowMapSize(q: QualityLevel, s: ShadowQuality): number {

@@ -58,7 +58,11 @@ export interface MaterialSpec {
     /** World-space size (metres) that one texture tile covers. */
     tileSize: number;
     normalScale?: number;
+    /** A `_2k` variant of each map exists and is used on high quality. */
+    hiRes?: boolean;
   };
+  /** Polished lacquer coat (high quality: MeshPhysicalMaterial clearcoat reflecting the hall lights). */
+  clearcoat?: number;
 }
 
 export interface WindowSpec {

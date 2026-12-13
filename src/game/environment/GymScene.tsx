@@ -28,7 +28,7 @@ interface GymSceneProps {
 export function GymScene({ gym, quality, shadows, highlightSport }: GymSceneProps) {
   const build = useMemo(() => buildGym(gym, quality.detail), [gym, quality.detail]);
   const greybox = useDebug((d) => d.greybox);
-  const materials = useGymMaterials(gym, quality.textures && !greybox, greybox);
+  const materials = useGymMaterials(gym, quality.textures && !greybox, greybox, quality.detail >= 2);
   const hideGreybox = gym.models.some((m) => m.part === "structure" && m.replacesGreybox);
 
   useEffect(() => () => build.geometries.forEach((g) => g.dispose()), [build]);
@@ -137,13 +137,13 @@ function GymLighting({
       <primitive object={key.target} />
       <directionalLight color={l.fill.color} intensity={l.fill.intensity} position={l.fill.position} />
       {quality.environmentMap && (
-        <Environment resolution={128} frames={1} background={false}>
+        <Environment resolution={quality.detail >= 2 ? 256 : 128} frames={1} background={false}>
           <color attach="background" args={["#7d8185"]} />
           {lights.map((p, i) => (
-            <Lightformer key={i} form="rect" intensity={6} position={[p[0], H - 0.2, p[2]]} rotation-x={Math.PI / 2} scale={[1.6, 0.6, 1]} />
+            <Lightformer key={i} form="rect" intensity={quality.detail >= 2 ? 7 : 6} position={[p[0], H - 0.2, p[2]]} rotation-x={Math.PI / 2} scale={[1.6, 0.6, 1]} />
           ))}
           <Lightformer form="rect" intensity={2.2} color="#eef5ff" position={[0, H * 0.75, -W / 2]} scale={[L, 2, 1]} />
-          <Lightformer form="rect" intensity={0.8} color="#c9a77c" position={[0, 0.05, 0]} rotation-x={-Math.PI / 2} scale={[L, W, 1]} />
+          <Lightformer form="rect" intensity={0.8} color="#c08a4e" position={[0, 0.05, 0]} rotation-x={-Math.PI / 2} scale={[L, W, 1]} />
         </Environment>
       )}
     </>

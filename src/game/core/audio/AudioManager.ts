@@ -179,15 +179,20 @@ class AudioManagerImpl {
     if (!this.ready) return;
     const ctx = this.ctx!;
     const out = this.spatial(pos);
+    // Recorded layers on top of the synthesis for the physical sounds.
+    const layer = (k: string, n: number, vol: number, rate = 1) =>
+      this.sample(`impact.${k}.${Math.floor(Math.random() * n)}`, { pos, volume: vol, rate: rate * (0.92 + Math.random() * 0.16) });
     switch (kind) {
       case "bounce":
-        return synth.ballBounce(ctx, out, intensity);
+        layer("bounce", 5, Math.min(1, 0.35 + intensity * 0.6), 0.85);
+        return synth.ballBounce(ctx, out, intensity * 0.7);
       case "catch":
         return synth.ballCatch(ctx, out, intensity);
       case "throw":
         return synth.throwWhoosh(ctx, out, intensity);
       case "post":
-        return synth.postHit(ctx, out, intensity);
+        layer("post", 5, Math.min(1, 0.5 + intensity * 0.5));
+        return synth.postHit(ctx, out, intensity * 0.8);
       case "net":
         return synth.netRustle(ctx, out, intensity);
       case "chime":
@@ -195,6 +200,7 @@ class AudioManagerImpl {
       case "impact":
         return synth.impactLow(ctx, this.ui, intensity);
       case "squeak":
+        if (Math.random() < 0.5) return layer("squeak", 2, 0.25 + intensity * 0.35, 1.3);
         return synth.squeak(ctx, out, intensity);
     }
   }
@@ -233,11 +239,47 @@ class AudioManagerImpl {
       this.stopMusic();
       this.stopMusic = null;
     }
-    if (this.wantAmbience && !this.stopRoom) this.stopRoom = synth.startRoomTone(this.ctx, this.ambience);
+    if (this.wantAmbience && !this.stopRoom) {
+      const stopTone = synth.startRoomTone(this.ctx, this.ambience);
+      const stopBed = this.loopSample("crowd.bed", this.ambience, 0.22);
+      this.stopRoom = () => {
+        stopTone();
+        stopBed();
+      };
+    }
     if (!this.wantAmbience && this.stopRoom) {
       this.stopRoom();
       this.stopRoom = null;
     }
+  }
+
+  /** Loops a sample on a bus (waits for it to load). Returns a stop function. */
+  private loopSample(key: string, bus: AudioNode, volume: number) {
+    let src: AudioBufferSourceNode | null = null;
+    let stopped = false;
+    const start = () => {
+      if (stopped || !this.ctx) return;
+      const buf = this.buffers.get(key);
+      if (!buf) return;
+      const g = this.ctx.createGain();
+      g.gain.value = 0;
+      g.gain.setTargetAtTime(volume, this.ctx.currentTime, 1.5);
+      src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      src.connect(g).connect(bus);
+      src.start();
+    };
+    if (this.buffers.has(key)) start();
+    else void this.loading?.then(start);
+    return () => {
+      stopped = true;
+      try {
+        src?.stop();
+      } catch {
+        /* already stopped */
+      }
+    };
   }
 
   /** Muffle everything briefly (pause menu). */
