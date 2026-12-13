@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo } from "react";
+import { GymProps } from "./GymProps";
 import { useThree } from "@react-three/fiber";
 import { Environment, Lightformer, useGLTF } from "@react-three/drei";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
@@ -53,6 +54,11 @@ export function GymScene({ gym, quality, shadows, highlightSport }: GymSceneProp
         <WallClock key={i} feature={f} />
       ))}
       <GymLighting gym={gym} quality={quality} shadows={shadows} lights={build.lights} />
+      {quality.detail >= 1 && !greybox && (
+        <Suspense fallback={null}>
+          <GymProps gym={gym} shadows={shadows > 0} />
+        </Suspense>
+      )}
       <GymColliders build={build} />
       {gym.models.length > 0 && (
         <Suspense fallback={null}>

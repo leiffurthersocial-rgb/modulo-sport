@@ -45,9 +45,24 @@ export const ASSETS: AssetRecord[] = [
     notes: "33 selected clips (locomotion, throws, jumps, sets, dives, reactions), resampled and meshopt-compressed. Sources in assets-src/quaternius-ual/ and assets-src/quaternius-ual2/.",
   },
   {
+    id: "model-gym-props",
+    kind: "model",
+    name: "School Chair 01, Wet Floor Sign 01, Fire Extinguisher (Poly Haven)",
+    files: [
+      "/assets/models/props/SchoolChair_01.glb",
+      "/assets/models/props/WetFloorSign_01.glb",
+      "/assets/models/props/korean_fire_extinguisher_01.glb",
+    ],
+    source: "https://polyhaven.com/models",
+    author: "Poly Haven contributors",
+    license: "CC0-1.0",
+    attributionRequired: false,
+    notes: "1k glTF packed to GLB with gltf-transform: textures resized to 512 px WebP, meshopt-compressed. Placed by src/game/environment/GymProps.tsx.",
+  },
+  {
     id: "tex-floor",
     kind: "texture",
-    name: "Laminate Floor 02 (Poly Haven)",
+    name: "Laminate Floor (Poly Haven), used as the maple sports floor",
     files: [
       "/assets/textures/floor/maple_diff.jpg",
       "/assets/textures/floor/maple_diff_2k.jpg",
