@@ -2,6 +2,7 @@
 
 import { motion } from "motion/react";
 import { useApp } from "@/stores/appStore";
+import { levelFromXp, useProgress } from "@/stores/progressStore";
 import { CharacterRegistry } from "@/game/characters/CharacterRegistry";
 import { SportRegistry } from "@/game/sports/registry/sportRegistry";
 import { MenuButton, screenMotion } from "../ui/primitives";
@@ -42,8 +43,20 @@ export function MainMenu() {
             Credits
           </MenuButton>
         </nav>
-        <div className="text-xs text-mist">PE class · {CharacterRegistry.all().length} classmates</div>
+        <div className="text-xs text-mist">
+          PE class · {CharacterRegistry.all().length} classmates · <PlayerLevel />
+        </div>
       </div>
     </motion.div>
+  );
+}
+
+function PlayerLevel() {
+  const xp = useProgress((s) => s.xp);
+  const { level, into, need } = levelFromXp(xp);
+  return (
+    <span className="text-chalk">
+      Level {level} <span className="text-mist">({into}/{need} XP)</span>
+    </span>
   );
 }

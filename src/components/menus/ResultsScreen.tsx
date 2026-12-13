@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { useApp } from "@/stores/appStore";
-import { useMatch } from "@/stores/matchStore";
+import { useMatch, type MatchResult } from "@/stores/matchStore";
+import { levelFromXp, useProgress, xpForResult } from "@/stores/progressStore";
 import { InputManager } from "@/game/core/InputManager";
 import { Button } from "../ui/primitives";
 
@@ -68,6 +70,7 @@ export function ResultsScreen() {
             ))}
           </div>
         </div>
+        <XpCard result={r} />
         <div className="mt-8 flex justify-center gap-3">
           <Button variant="primary" sound="start" onClick={() => { InputManager.requestPointerLock(); restart(); }}>
             Play again
@@ -77,6 +80,59 @@ export function ResultsScreen() {
             Main menu
           </Button>
         </div>
+      </div>
+    </motion.div>
+  );
+}
+
+/** Results already paid out (a re-render or remount must not award twice). */
+const awarded = new WeakSet<MatchResult>();
+
+function XpCard({ result }: { result: MatchResult }) {
+  const [view, setView] = useState<{ gained: number; before: number; parts: Array<[string, number]> } | null>(null);
+  useEffect(() => {
+    const before = useProgress.getState().xp;
+    const { total, parts } = xpForResult(result);
+    if (!awarded.has(result)) {
+      awarded.add(result);
+      useProgress.getState().award(total);
+      setView({ gained: total, before, parts });
+    } else setView({ gained: total, before: before - total, parts });
+  }, [result]);
+  if (!view) return null;
+  const a = levelFromXp(view.before);
+  const b = levelFromXp(view.before + view.gained);
+  const levelUp = b.level > a.level;
+  return (
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6 }} className="glass mt-4 rounded-3xl p-5">
+      <div className="flex items-baseline justify-between gap-4">
+        <div className="font-display text-2xl font-bold">
+          Level {b.level}
+          {levelUp && (
+            <motion.span initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 1.4, type: "spring" }} className="ml-3 rounded-full bg-accent px-3 py-1 text-sm text-ink">
+              LEVEL UP!
+            </motion.span>
+          )}
+        </div>
+        <div className="tabular font-display text-xl font-bold text-accent">+{view.gained} XP</div>
+      </div>
+      <div className="mt-3 h-3 overflow-hidden rounded-full bg-white/10">
+        <motion.div
+          className="h-full rounded-full bg-accent"
+          initial={{ width: `${levelUp ? 0 : (a.into / a.need) * 100}%` }}
+          animate={{ width: `${(b.into / b.need) * 100}%` }}
+          transition={{ delay: 0.9, duration: 1.1, ease: "easeOut" }}
+        />
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-mist">
+        {view.parts.map(([k, v]) => (
+          <span key={k}>
+            {k} <span className="text-chalk">+{v}</span>
+          </span>
+        ))}
+        <span className="ml-auto">
+          {b.into}/{b.need} to level {b.level + 1}
+        </span>
       </div>
     </motion.div>
   );
